@@ -1,0 +1,88 @@
+import assert from 'assert';
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
+import { getServiceOptions } from '@feathersjs/feathers';
+
+import { app } from '../src/app';
+import { documentedServices } from '../src/apidocs/registry';
+import { hiddenFields } from '../src/apidocs/openapi';
+import { API_DOCS_DIR, generateApiDocs } from '../src/scripts/apidocs';
+
+// Services that are reachable from outside but not in the API reference yet. Remove a service
+// from this list when it gets a <service>.docs.ts; the list may only shrink.
+const NOT_DOCUMENTED_YET = [
+	'authentication',
+	'token-refresh',
+	'oauth/:provider',
+	'oauth/:provider/callback',
+	'bot-providers',
+	'bot-verify',
+	'defaults',
+	'groups',
+	'groupUsers',
+	'invite-server-status',
+	'invite-tests',
+	'meeting-activity',
+	'meetingAttendees',
+	'meetingOccurrenceRsvps',
+	'meetings',
+	'permissions',
+	'resolvedUsers',
+	'rolePermissions',
+	'roles',
+	'roomGroupRoles',
+	'roomOwners',
+	'roomUserRoles',
+	'rules',
+	'tenantAdmins',
+	'tenantBotCredentials',
+	'tenantFQDNs',
+	'tenantInviteConfigs',
+	'tenantOwners',
+	'tenants',
+	'users'
+];
+
+const externalMethods = (path: string): string[] => {
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	const options = getServiceOptions((app as any).services[path]);
+
+	return [ ...(options?.methods ?? []) ].sort();
+};
+
+describe('API reference (docs/api)', () => {
+	it('is up to date: run `npm run docs:api` and commit docs/api when this fails', async () => {
+		const { json, html } = await generateApiDocs();
+
+		assert.strictEqual(readFileSync(resolve(API_DOCS_DIR, 'openapi.json'), 'utf8'), json, 'docs/api/openapi.json is stale');
+		assert.strictEqual(readFileSync(resolve(API_DOCS_DIR, 'index.html'), 'utf8'), html, 'docs/api/index.html is stale');
+	});
+
+	it('documents every service that is reachable from outside, or lists it as not documented yet', () => {
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		const external = Object.keys((app as any).services).filter((path) => externalMethods(path).length > 0);
+		const documented = documentedServices.map((doc) => doc.path);
+
+		const missing = external.filter((path) => !documented.includes(path) && !NOT_DOCUMENTED_YET.includes(path));
+		const listedButDone = NOT_DOCUMENTED_YET.filter((path) => documented.includes(path));
+		const listedButGone = NOT_DOCUMENTED_YET.filter((path) => !external.includes(path));
+
+		assert.deepStrictEqual(missing, [], 'new services need a <service>.docs.ts (or, for now, an entry in NOT_DOCUMENTED_YET)');
+		assert.deepStrictEqual(listedButDone, [], 'remove documented services from NOT_DOCUMENTED_YET');
+		assert.deepStrictEqual(listedButGone, [], 'remove services that no longer exist from NOT_DOCUMENTED_YET');
+	});
+
+	for (const doc of documentedServices) {
+		it(`${doc.path}: documents exactly the methods the service exposes`, () => {
+			assert.deepStrictEqual([ ...doc.methods ].sort(), externalMethods(doc.path));
+		});
+	}
+
+	it('leaves out of the responses what the external resolvers never send', async () => {
+		const tenantOAuths = documentedServices.find((doc) => doc.path === 'tenantOAuths');
+		const rooms = documentedServices.find((doc) => doc.path === 'rooms');
+
+		assert.deepStrictEqual(await hiddenFields(tenantOAuths!), [ 'key', 'secret' ]);
+		assert.deepStrictEqual(await hiddenFields(rooms!), []);
+	});
+});

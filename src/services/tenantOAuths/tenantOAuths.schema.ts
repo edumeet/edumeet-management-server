@@ -9,30 +9,30 @@ import { dataValidator, queryValidator } from '../../validators';
 // Main data model schema
 export const tenantOAuthSchema = Type.Object(
 	{
-		id: Type.Integer(),
-		tenantId: Type.Integer(),
-		key: Type.String(),
-		secret: Type.String(),
+		id: Type.Integer({ description: 'Id, assigned by the server.' }),
+		tenantId: Type.Integer({ description: 'Tenant whose sign-in this configures; one configuration per tenant. For a tenant admin the server always uses their own tenant.' }),
+		key: Type.String({ description: 'OAuth client id at the identity provider. Write only: never returned.' }),
+		secret: Type.String({ description: 'OAuth client secret. Write only: never returned.' }),
 		// eslint-disable-next-line camelcase
-		authorize_url: Type.String(),
+		authorize_url: Type.String({ description: 'Authorization endpoint of the identity provider (absolute https URL). Only a super admin may change it.' }),
 		// eslint-disable-next-line camelcase
-		access_url: Type.String(),
+		access_url: Type.String({ description: 'Token endpoint of the identity provider (absolute https URL). Only a super admin may change it.' }),
 		// eslint-disable-next-line camelcase
-		profile_url: Type.String(),
+		profile_url: Type.String({ description: 'Userinfo endpoint of the identity provider (absolute https URL). Only a super admin may change it.' }),
 		// eslint-disable-next-line camelcase
-		redirect_uri: Type.Optional(Type.String()),
-		scope: Type.Optional(Type.String()),
+		redirect_uri: Type.Optional(Type.String({ description: 'Callback address registered at the identity provider. Unset means `<MGMT_URL>/oauth/tenant/callback`.' })),
+		scope: Type.Optional(Type.String({ description: 'Scopes to request, for example "openid profile email".' })),
 		// eslint-disable-next-line camelcase
-		scope_delimiter: Type.Optional(Type.String()),
+		scope_delimiter: Type.Optional(Type.String({ description: 'Separator between scopes. Default is a space.' })),
 		// eslint-disable-next-line camelcase
-		end_session_endpoint: Type.Optional(Type.String()),
+		end_session_endpoint: Type.Optional(Type.String({ description: 'Logout endpoint of the identity provider, used to end the provider session on logout. Only a super admin may change it.' })),
 		// eslint-disable-next-line camelcase
-		name_parameter: Type.Optional(Type.String()),
+		name_parameter: Type.Optional(Type.String({ description: 'Field of the provider profile used as the user\'s display name. Unset or empty falls back to name, then e-mail address.' })),
 		// Use the provider's e-mail address for access and gain rules and account linking
 		// even when it is not marked verified (email_verified). Only for providers whose
 		// addresses come from a managed directory.
 		// eslint-disable-next-line camelcase
-		trust_email: Type.Optional(Type.Boolean()),
+		trust_email: Type.Optional(Type.Boolean({ description: 'Use the provider\'s e-mail address for access rules and account linking even when it is not marked verified. Only for providers whose addresses come from a managed directory.' })),
 	},
 	{ $id: 'TenantOAuth', additionalProperties: false }
 );
