@@ -23,23 +23,18 @@ id = "GHSA-848j-6mx2-7j84"
 ignoreUntil = 2027-02-18
 reason = "elliptic has no fixed release; jwk-to-pem only uses it for JWK to PEM key conversion, not for ECDSA signing, so the faulty signature path is not reached."
 
-# glob, minimatch and picomatch below are not in the production dependency
-# tree. They come only from build, test, lint and install tooling (mocha,
-# eslint, typescript-eslint, nodemon, node-gyp), which only matches patterns
-# from our own config and source tree, never input from clients.
-
-[[IgnoredVulns]]
-id = "GHSA-fc5q-39xc-vjpf"
-# picomatch ReDoS. No patched version exists (last_affected 4.0.7, the latest).
-ignoreUntil = 2027-02-18
-reason = "picomatch has no fixed release; only reached via dev/install tooling (nodemon, typescript-eslint, node-gyp) matching our own patterns, not in the production dependency tree."
+# glob and minimatch below are not in the production dependency tree. They
+# come only from test, dev and install tooling (mocha, nodemon, node-gyp),
+# which only matches patterns from our own config and source tree, never input
+# from clients.
 
 [[IgnoredVulns]]
 id = "GHSA-g3hv-75wg-m249"
-# minimatch DoS. Fixed only in minimatch 11, a new major that eslint,
-# typescript-eslint, mocha, nodemon and glob do not accept yet.
+# minimatch DoS. Fixed only in minimatch 11, a new major that mocha, nodemon
+# and glob 13 (node-gyp's cacache) do not accept yet. eslint and
+# typescript-eslint use minimatch 11 now.
 ignoreUntil = 2027-02-18
-reason = "minimatch fix needs major 11, not yet accepted by eslint/typescript-eslint/mocha/nodemon/glob; only reached via dev tooling, not in the production dependency tree."
+reason = "minimatch fix needs major 11, not yet accepted by mocha/nodemon/glob; only reached via dev tooling, not in the production dependency tree."
 
 [[IgnoredVulns]]
 id = "GHSA-3g3m-2fjr-6pw4"
@@ -55,3 +50,103 @@ id = "GHSA-qxr8-q827-836c"
 # mocha and node-gyp > make-fetch-happen > cacache.
 ignoreUntil = 2027-02-18
 reason = "glob fix needs major 14, not yet accepted by mocha or node-gyp's cacache; only reached via test/install tooling, not in the production dependency tree."
+
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+# minimatch.escape() output matches more or less than the literal input. Fixed
+# only in minimatch 11.0.8. Same users as GHSA-g3hv above.
+ignoreUntil = 2027-03-02
+reason = "minimatch fix needs major 11, not yet accepted by mocha/nodemon/glob; only reached via dev tooling, not in the production dependency tree."
+
+# node-tar advisories fixed only in tar 8. tar 8 is a new API (no callbacks or
+# Node streams), and node-gyp (also 13.1.0) asks for tar ^7.5.7. tar is in the
+# lockfile only through node-gyp, which Yarn adds to fsevents (via chokidar 3
+# and tsx). fsevents is macOS-only, so a Linux install, including the image,
+# has neither node-gyp nor tar. Even on macOS node-gyp only unpacks the
+# Node.js headers from nodejs.org, at install time, when building from source.
+# Re-check when node-gyp moves to tar 8.
+
+[[IgnoredVulns]]
+id = "GHSA-25mm-r35j-6hgm"
+ignoreUntil = 2027-03-02
+reason = "tar fix needs major 8, not yet accepted by node-gyp; only reached via the macOS-only fsevents at install time, not installed on Linux or in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-3wwj-8j6r-q339"
+ignoreUntil = 2027-03-02
+reason = "tar fix needs major 8, not yet accepted by node-gyp; only reached via the macOS-only fsevents at install time, not installed on Linux or in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-4pf9-5fpx-xmr6"
+ignoreUntil = 2027-03-02
+reason = "tar fix needs major 8, not yet accepted by node-gyp; only reached via the macOS-only fsevents at install time, not installed on Linux or in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-6wwr-g865-f46r"
+ignoreUntil = 2027-03-02
+reason = "tar fix needs major 8, not yet accepted by node-gyp; only reached via the macOS-only fsevents at install time, not installed on Linux or in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-72fp-85cc-g945"
+ignoreUntil = 2027-03-02
+reason = "tar fix needs major 8, not yet accepted by node-gyp; only reached via the macOS-only fsevents at install time, not installed on Linux or in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-7c32-79xj-j3jp"
+ignoreUntil = 2027-03-02
+reason = "tar fix needs major 8, not yet accepted by node-gyp; only reached via the macOS-only fsevents at install time, not installed on Linux or in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-98v3-7xjr-fg83"
+ignoreUntil = 2027-03-02
+reason = "tar fix needs major 8, not yet accepted by node-gyp; only reached via the macOS-only fsevents at install time, not installed on Linux or in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-ffhw-4r4q-5cwv"
+ignoreUntil = 2027-03-02
+reason = "tar fix needs major 8, not yet accepted by node-gyp; only reached via the macOS-only fsevents at install time, not installed on Linux or in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-gvrf-jx37-rjv5"
+ignoreUntil = 2027-03-02
+reason = "tar fix needs major 8, not yet accepted by node-gyp; only reached via the macOS-only fsevents at install time, not installed on Linux or in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-hqgx-p3r3-2cfg"
+ignoreUntil = 2027-03-02
+reason = "tar fix needs major 8, not yet accepted by node-gyp; only reached via the macOS-only fsevents at install time, not installed on Linux or in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-jmj2-9c5q-vw73"
+ignoreUntil = 2027-03-02
+reason = "tar fix needs major 8, not yet accepted by node-gyp; only reached via the macOS-only fsevents at install time, not installed on Linux or in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-mhqm-9wj8-w7r4"
+ignoreUntil = 2027-03-02
+reason = "tar fix needs major 8, not yet accepted by node-gyp; only reached via the macOS-only fsevents at install time, not installed on Linux or in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-mpg7-vg3p-wc3m"
+ignoreUntil = 2027-03-02
+reason = "tar fix needs major 8, not yet accepted by node-gyp; only reached via the macOS-only fsevents at install time, not installed on Linux or in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-p96f-8xj2-g85p"
+ignoreUntil = 2027-03-02
+reason = "tar fix needs major 8, not yet accepted by node-gyp; only reached via the macOS-only fsevents at install time, not installed on Linux or in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-qv2w-fc3h-pm27"
+ignoreUntil = 2027-03-02
+reason = "tar fix needs major 8, not yet accepted by node-gyp; only reached via the macOS-only fsevents at install time, not installed on Linux or in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-rgjp-p5j7-w36x"
+ignoreUntil = 2027-03-02
+reason = "tar fix needs major 8, not yet accepted by node-gyp; only reached via the macOS-only fsevents at install time, not installed on Linux or in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-wpwg-r92p-fjjh"
+ignoreUntil = 2027-03-02
+reason = "tar fix needs major 8, not yet accepted by node-gyp; only reached via the macOS-only fsevents at install time, not installed on Linux or in the image."
