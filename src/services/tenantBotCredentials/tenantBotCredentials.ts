@@ -163,8 +163,10 @@ export const tenantBotCredential = (app: Application) => {
 				schemaHooks.validateQuery(tenantBotCredentialQueryValidator),
 				iff(notSuperAdmin(), schemaHooks.resolveQuery(tenantBotCredentialUserQueryResolver)).else(schemaHooks.resolveQuery(tenantBotCredentialQueryResolver))
 			],
-			find: [],
-			get: [],
+			// The list shows the bot hosts' address ranges and the providers' endpoints, so
+			// only the tenant's admins read it, as they are the only ones who manage it.
+			find: [ iff(notSuperAdmin(), isTenantAdmin) ],
+			get: [ iff(notSuperAdmin(), isTenantAdmin) ],
 			create: [
 				// The data resolver pins tenantId to the caller's tenant, so being a tenant
 				// admin is the whole check; a create has no context.id to look a tenant up by.
