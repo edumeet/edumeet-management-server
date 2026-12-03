@@ -189,7 +189,7 @@ export const dynamicOAuth = async (context: HookContext) => {
 	// visitor's sign in to that account, so it is never accepted here.
 	delete query.feathers_token;
 
-	if (!tenantId) throw new Error('Missing tenantId');
+	if (!tenantId) throw errorPage('Missing tenantId');
 
 	// Only a plain decimal id: the provider is stored under this exact string, while the
 	// lookups parse it. Aliases such as "1e1" or "01" would load one tenant's provider

@@ -334,7 +334,7 @@ describe('dynamicOAuth', () => {
 	});
 
 	describe('tenantId format', () => {
-		for (const tenantId of [ '1e1', '01', '0b1', ' 1', '1.0', 'tenant', '__proto__', [ '1' ] ]) {
+		for (const tenantId of [ undefined, '', '1e1', '01', '0b1', ' 1', '1.0', 'tenant', '__proto__', [ '1' ] ]) {
 			it(`refuses ${JSON.stringify(tenantId)} before loading anything`, async () => {
 				const app = fakeApp([ completeRow({ tenantId: 10 }), completeRow() ]);
 				const location = await rejectsWithLocation(dynamicOAuth(loginContext(app, { tenantId, origin: 'https://rooms.acme.edu' })));
