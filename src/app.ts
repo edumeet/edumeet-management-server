@@ -7,6 +7,7 @@ import socketio from '@feathersjs/socketio';
 import type { Application, HookContext, NextFunction } from './declarations';
 import { configurationValidator } from './configuration';
 import { logError } from './hooks/log-error';
+import { plainErrors } from './hooks/plainErrors';
 import { postgresql } from './postgresql';
 import { authentication } from './authentication';
 import { services } from './services/index';
@@ -55,7 +56,7 @@ app.configure(authentication);
 app.configure(services);
 
 // Register hooks that run on all service methods
-app.hooks({ around: { all: [ logError ] } });
+app.hooks({ around: { all: [ plainErrors, logError ] } });
 // Register application setup and teardown hooks here
 
 app.hooks({
