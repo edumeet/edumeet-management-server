@@ -3,7 +3,7 @@
 	"info": {
 		"title": "eduMEET management server API",
 		"version": "0.1.0",
-		"description": "The management server keeps eduMEET's tenants, users, rooms, roles and meetings. The admin UI and the room servers use this API, and so can your own tools.\n\nThis reference lists each service with its fields, the requests it accepts and **who may call it**. The rules about who may call a method are in the \"Access\" table of each operation.\n\n> Work in progress: only some services are documented so far.\n\n## Signing in\n\nEvery request needs an access token, sent as `Authorization: Bearer <accessToken>`. The only exception is looking up the tenant of a host name (`tenantFQDNs`), which works before anyone signs in; such methods have a row \"Without sign-in\" in their access table.\n\nAccounts with a password get a token like this:\n\n```sh\ncurl -X POST https://edumeet.example.com/mgmt/authentication \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"strategy\": \"local\", \"email\": \"admin@example.com\", \"password\": \"…\"}'\n```\n\nThe response holds `accessToken` (a JWT, valid for one day by default) and the signed-in `user`. Users of a tenant with its own identity provider sign in through it in the browser instead. `POST /token-refresh` with a valid token returns a new one, up to the session's maximum age.\n\n## Who may do what\n\nFour kinds of caller are told apart:\n\n| Caller | Who |\n| --- | --- |\n| Super admin | A user with the role `super-admin`, or the room servers' account (`edumeet-server`). May do everything, in every tenant. |\n| Tenant admin or owner | A user listed in `tenantAdmins` or `tenantOwners`. Both have the same rights, in their own tenant only. |\n| Room owner | A user listed in `roomOwners` for a room. Rights over that room only. |\n| Other user of the tenant | Any other signed-in user. |\n\nRights never reach into another tenant: entries of another tenant behave as if they did not exist (404), or are refused.\n\n## Requests\n\nEach service follows the same pattern:\n\n| Method | Request |\n| --- | --- |\n| find | `GET /<service>?<query>` |\n| get | `GET /<service>/<id>` |\n| create | `POST /<service>` with a JSON body |\n| patch | `PATCH /<service>/<id>` with the fields to change |\n| remove | `DELETE /<service>/<id>` |\n\n## Ids and times\n\nIds and times (`createdAt`, `updatedAt`) are 64-bit integers in the database and currently come back as JSON strings, for example `\"id\": \"11\"`. The schemas below say `integer`. Send numbers in request bodies; strings are refused there.\n\n## Queries\n\n`find` filters with query parameters, in the bracket syntax of the `qs` library:\n\n| Query | Meaning |\n| --- | --- |\n| `name=lobby` | equal |\n| `id[$in][]=1&id[$in][]=2` | one of |\n| `id[$nin][]=3` | none of |\n| `id[$gt]=100` | greater than (also `$gte`, `$lt`, `$lte`) |\n| `name[$ne]=test` | not equal |\n| `$sort[name]=1` | sort ascending (`-1`: descending) |\n| `$select[]=id&$select[]=name` | return only these fields |\n| `$limit=50&$skip=50` | page size and offset (default and maximum page size depend on the server configuration: 100 and 1000 in edumeet-docker) |\n\nOnly the fields listed for a service can be filtered on.\n\n## Errors\n\nErrors come back as JSON with an HTTP status: `400` for a body or query that does not match the schema, `401` without a valid token, `403` when the caller may not do this, `404` for an entry that does not exist or that the caller may not see.\n\nA `500` is a fault on the server, not a refusal.\n\n## WebSocket and the typed client\n\nThe same services and methods are also available over socket.io, with the same rules. TypeScript programs can use the typed Feathers client built from this repository (`npm run bundle:client`), which knows every service and its types.\n\n## Real-time events\n\nEvery service sends `created`, `updated`, `patched` and `removed` over socket.io when one of its entries changes, with the entry as the service returns it.\n\n- **Who receives them:** only socket.io connections that signed in as a user with the `super-admin` role (see `src/channels.ts`). Other connections, and every REST client, get no events. The room server signs in this way and follows rooms, owners, roles and defaults through these events.\n- **No replay:** events sent while a connection was down are not sent again. After a reconnect, a client has to read the current state itself (the room server compares its live rooms with the management server).\n- **Cascades send nothing:** entries the database deletes by cascade, for example the rows of a deleted user, send no `removed` event of their own.\n"
+		"description": "The management server keeps eduMEET's tenants, users, rooms, roles and meetings. The admin UI and the room servers use this API, and so can your own tools.\n\nThis reference lists each service with its fields, the requests it accepts and **who may call it**. The rules about who may call a method are in the \"Access\" table of each operation.\n\n> Work in progress: only some services are documented so far.\n\n## Signing in\n\nEvery request needs an access token, sent as `Authorization: Bearer <accessToken>`. The exceptions are signing in itself (`POST /authentication` and the sign-in through an identity provider) and looking up the tenant of a host name (`tenantFQDNs`); such methods have a row \"Without sign-in\" in their access table.\n\nAccounts with a password get a token like this:\n\n```sh\ncurl -X POST https://edumeet.example.com/mgmt/authentication \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"strategy\": \"local\", \"email\": \"admin@example.com\", \"password\": \"…\"}'\n```\n\nThe response holds `accessToken` (a JWT, valid for one day by default) and the signed-in `user`. After 10 failed password logins in 15 minutes from one address, the server answers `429` for 15 minutes. Users of a tenant with its own identity provider sign in through it in the browser instead (`GET /oauth/tenant`). `POST /token-refresh` with a valid token returns a new one, up to the session's maximum age.\n\n## Who may do what\n\nFour kinds of caller are told apart:\n\n| Caller | Who |\n| --- | --- |\n| Super admin | A user with the role `super-admin`, or the room servers' account (`edumeet-server`). May do everything, in every tenant. |\n| Tenant admin or owner | A user listed in `tenantAdmins` or `tenantOwners`. Both have the same rights, in their own tenant only. |\n| Room owner | A user listed in `roomOwners` for a room. Rights over that room only. |\n| Other user of the tenant | Any other signed-in user. |\n\nRights never reach into another tenant: entries of another tenant behave as if they did not exist (404), or are refused.\n\n## Requests\n\nEach service follows the same pattern:\n\n| Method | Request |\n| --- | --- |\n| find | `GET /<service>?<query>` |\n| get | `GET /<service>/<id>` |\n| create | `POST /<service>` with a JSON body |\n| patch | `PATCH /<service>/<id>` with the fields to change |\n| remove | `DELETE /<service>/<id>` |\n\n## Ids and times\n\nIds and times (`createdAt`, `updatedAt`) are 64-bit integers in the database and currently come back as JSON strings, for example `\"id\": \"11\"`. The schemas below say `integer`. Send numbers in request bodies; strings are refused there.\n\n## Queries\n\n`find` filters with query parameters, in the bracket syntax of the `qs` library:\n\n| Query | Meaning |\n| --- | --- |\n| `name=lobby` | equal |\n| `id[$in][]=1&id[$in][]=2` | one of |\n| `id[$nin][]=3` | none of |\n| `id[$gt]=100` | greater than (also `$gte`, `$lt`, `$lte`) |\n| `name[$ne]=test` | not equal |\n| `$sort[name]=1` | sort ascending (`-1`: descending) |\n| `$select[]=id&$select[]=name` | return only these fields |\n| `$limit=50&$skip=50` | page size and offset (default and maximum page size depend on the server configuration: 100 and 1000 in edumeet-docker) |\n\nOnly the fields listed for a service can be filtered on.\n\n## Errors\n\nErrors come back as JSON with an HTTP status: `400` for a body or query that does not match the schema, `401` without a valid token, `403` when the caller may not do this, `404` for an entry that does not exist or that the caller may not see. Signing in answers `429` after too many failed password logins.\n\nA `500` is a fault on the server, not a refusal.\n\n## WebSocket and the typed client\n\nThe same services and methods are also available over socket.io, with the same rules. TypeScript programs can use the typed Feathers client built from this repository (`npm run bundle:client`), which knows every service and its types.\n\n## Real-time events\n\nEvery service sends `created`, `updated`, `patched` and `removed` over socket.io when one of its entries changes, with the entry as the service returns it.\n\n- **Who receives them:** only socket.io connections that signed in as a user with the `super-admin` role (see `src/channels.ts`). Other connections, and every REST client, get no events. The room server signs in this way and follows rooms, owners, roles and defaults through these events.\n- **No replay:** events sent while a connection was down are not sent again. After a reconnect, a client has to read the current state itself (the room server compares its live rooms with the management server).\n- **Cascades send nothing:** entries the database deletes by cascade, for example the rows of a deleted user, send no `removed` event of their own.\n"
 	},
 	"servers": [
 		{
@@ -22,6 +22,22 @@
 		}
 	],
 	"tags": [
+		{
+			"name": "Signing in",
+			"description": "Sign in with a password, or check a token. Users of a tenant with its own identity provider sign in through it\nin the browser instead (`GET /oauth/tenant`). A token is valid for one day by default; `POST /token-refresh`\ngives a new one."
+		},
+		{
+			"name": "Token refresh",
+			"description": "A new access token for a signed-in user, so that a client need not ask for the password again every day. The new\ntoken keeps the time of the sign-in (`auth_time`): a session ends at its maximum age, 30 days unless the server\nsets `authSessionMaxDays`."
+		},
+		{
+			"name": "Sign-in through an identity provider",
+			"description": "Users of a tenant with an identity provider (`tenantOAuths`) sign in in the browser: the admin UI opens\n`GET /oauth/tenant?tenantId=<id>&origin=<origin>` in a window. The server sends the browser on to the identity\nprovider, which comes back to `/oauth/tenant/callback`. From there the browser goes to the sign-in page of this\nserver, `/auth/callback`, which hands the access token to the page at `origin` that opened the window.\n\nEvery answer is a redirect (303), also the refusals: those go to `/auth/callback?error=<message>`, which shows\nthe message.\n\n`/auth/callback` is at the root of the host, not under the API's `/mgmt`: the redirects name it that way, and\nedumeet-docker's proxy passes it to the management server."
+		},
+		{
+			"name": "Sign-in through an identity provider: callback",
+			"description": "The identity provider's way back to this server; see \"Sign-in through an identity provider\". Not for other clients."
+		},
 		{
 			"name": "Tenants",
 			"description": "An organisation on the installation. Rooms, users, roles, groups, meetings and all settings belong to one tenant,\nand a tenant's admins and owners manage only their own. Which tenant a visitor gets is decided by the host name\nthey open (`tenantFQDNs`).\n\nOnly super admins create and remove tenants. Every signed-in user can read their own tenant; a user without a tenant reads none."
@@ -105,9 +121,495 @@
 		{
 			"name": "Tenant sign-in (OAuth)",
 			"description": "The OpenID Connect / OAuth 2 identity provider a tenant's users sign in with. A tenant has at most one.\n\nEvery tenant's provider sends its codes to the same callback, so only a super admin sets the provider's\naddresses (`authorize_url`, `access_url`, `profile_url`, `end_session_endpoint`). A tenant admin manages\nthe client id, secret, scopes and the other settings. Client id and secret are never returned.\n\nChanges take effect at once, without a restart. Optional settings that are not set come back as `null`."
+		},
+		{
+			"name": "Rules",
+			"description": "A tenant's rules decide who may sign in (`block` and `allow`) and what users get when they do (`gain`).\n\n**When they apply:** at every sign-in through the tenant's identity provider, at `POST /token-refresh` for such\nusers, and when a super admin creates a user of the tenant. Rules look at `email`, `name`, `ssoId` and `tenantId`.\n\n**`block` and `allow`:** the most specific matching rule decides: `equals` beats `contains`, `startswith`,\n`endswith` and every negated comparison, which beat `anyone`. Between equally specific rules, `block` wins. When\nno rule matches, the user may sign in, so a tenant closes itself with a `block` rule using `anyone`. A refused\nsign-in through the identity provider ends on the sign-in page with \"Action not allowed by rule\"; a refused\n`POST /token-refresh` or user creation answers 403 with that message. Super admins, and admins and owners of the\ntenant who already have an account, are not stopped by a rule.\n\n**`gain`:** each matching rule adds the user to a group of the tenant, or to its admins or owners, if they are not\nthere yet. Nothing is taken away when a rule stops matching.\n\n**Unverified addresses:** when the identity provider has not marked the address as verified (`email_verified`)\nand the tenant does not trust its addresses (`trust_email` in `tenantOAuths`), the address passes no `allow` rule\nand earns nothing from a `gain` rule. `block` rules still apply to it, and a negated `block` rule on `email` (for\nexample \"does not end with `@uni.example`\") refuses the user. Rules on the other attributes apply as usual.\n`POST /token-refresh` decides `block` and `allow` the same way for an account whose address is unverified.\n\n`type`, `method` and `action` are plain strings: an unknown value is saved (the server logs a warning), but the\nrule never matches or grants anything. A `groupUsers` rule naming a group of another tenant grants nothing.\n\nOnly tenant admins and owners, and super admins, can see and change the rules."
+		},
+		{
+			"name": "Bot check",
+			"description": "For the room servers: they ask here whether a headless bot may join a room of a tenant. The answer follows the\ntenant's `botPolicy` and, for a bot with a token, the tenant's bot keys and their address ranges, so a change\napplies to the next bot without a restart. Not for other clients."
 		}
 	],
 	"paths": {
+		"/authentication": {
+			"post": {
+				"tags": [
+					"Signing in"
+				],
+				"operationId": "authentication.create",
+				"summary": "Sign in",
+				"x-feathers-method": "create",
+				"x-access": {
+					"anonymous": "Allowed: this is how a token is obtained.",
+					"superAdmin": "Allowed, for themselves.",
+					"tenantAdmin": "Allowed, for themselves.",
+					"roomOwner": "Allowed, for themselves.",
+					"user": "Allowed, for themselves."
+				},
+				"security": [
+					{},
+					{
+						"bearerAuth": []
+					}
+				],
+				"description": "With `local`, a wrong password and an unknown address get the same answer. Failed password logins are counted (see 429).\n\n**Request body**\n\n- `LocalAuthentication`: accounts with a password.\n- `JwtAuthentication`: checking a token and reading its user.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Without sign-in | Allowed: this is how a token is obtained. |\n| Super admin | Allowed, for themselves. |\n| Tenant admin or owner | Allowed, for themselves. |\n| Room owner | Allowed, for themselves. |\n| Other user of the tenant | Allowed, for themselves. |",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"anyOf": [
+									{
+										"$ref": "#/components/schemas/LocalAuthentication"
+									},
+									{
+										"$ref": "#/components/schemas/JwtAuthentication"
+									}
+								]
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Signed in.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AuthenticationResult"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Wrong e-mail address or password (\"Invalid login\"), an invalid or expired token, or no or an unknown `strategy` (\"Invalid authentication information\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many failed password logins (\"Too many login attempts\"): 10 in 15 minutes from one address (an IPv6 /64 counts as one), or 10 to one super admin or room server account from all addresses together. Wait 15 minutes.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"Signing in"
+				],
+				"operationId": "authentication.remove",
+				"summary": "Sign out",
+				"x-feathers-method": "remove",
+				"x-access": {
+					"superAdmin": "Allowed, for themselves.",
+					"tenantAdmin": "Allowed, for themselves.",
+					"roomOwner": "Allowed, for themselves.",
+					"user": "Allowed, for themselves."
+				},
+				"description": "Send the token in the `Authorization` header. The server keeps no sessions, so this does not make the token invalid: it stays valid until it expires. Clients sign out by forgetting it. Over socket.io it also ends the connection's sign-in.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Allowed, for themselves. |\n| Tenant admin or owner | Allowed, for themselves. |\n| Room owner | Allowed, for themselves. |\n| Other user of the tenant | Allowed, for themselves. |",
+				"responses": {
+					"200": {
+						"description": "The token's authentication, as when signing in with `jwt`.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AuthenticationResult"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/token-refresh": {
+			"post": {
+				"tags": [
+					"Token refresh"
+				],
+				"operationId": "token-refresh.create",
+				"summary": "Get a new access token",
+				"x-feathers-method": "create",
+				"x-access": {
+					"superAdmin": "Allowed, for themselves.",
+					"tenantAdmin": "Allowed, for themselves.",
+					"roomOwner": "Allowed, for themselves.",
+					"user": "Allowed, for themselves."
+				},
+				"description": "For users who signed in through their tenant's identity provider, the tenant's rules (`rules`) are checked again.\n\n**Request body**\n\nNone; an empty object `{}` is fine.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Allowed, for themselves. |\n| Tenant admin or owner | Allowed, for themselves. |\n| Room owner | Allowed, for themselves. |\n| Other user of the tenant | Allowed, for themselves. |",
+				"responses": {
+					"201": {
+						"description": "The new token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TokenRefreshResult"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token, or the session has passed its maximum age (\"Session expired, sign in again\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The tenant's rules now refuse the user (\"Action not allowed by rule\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/oauth/{provider}": {
+			"get": {
+				"tags": [
+					"Sign-in through an identity provider"
+				],
+				"operationId": "oauth/:provider.find",
+				"summary": "Start a sign-in",
+				"x-feathers-method": "find",
+				"x-access": {
+					"anonymous": "Allowed: this is how a sign-in starts.",
+					"superAdmin": "The same as without sign-in; the token is not used.",
+					"tenantAdmin": "The same as without sign-in; the token is not used.",
+					"roomOwner": "The same as without sign-in; the token is not used.",
+					"user": "The same as without sign-in; the token is not used."
+				},
+				"security": [
+					{},
+					{
+						"bearerAuth": []
+					}
+				],
+				"description": "Refusals, each as a redirect to `/auth/callback?error=<message>`:\n\n- \"Missing tenantId\", \"Invalid tenantId\" (not a plain decimal number);\n- \"Missing OAuth configuration\": the tenant has no complete identity provider entry;\n- \"Sign in was started without an origin, reload the page and try again\", \"… from an invalid origin\",\n  \"… from a page without https\", \"… from a site that does not belong to this tenant\".\n\nWhen the tenant's identity provider was added since the server started, the first answer redirects to the same\naddress again, with `oauthReload=1` added; that request then goes on to the identity provider.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Without sign-in | Allowed: this is how a sign-in starts. |\n| Super admin | The same as without sign-in; the token is not used. |\n| Tenant admin or owner | The same as without sign-in; the token is not used. |\n| Room owner | The same as without sign-in; the token is not used. |\n| Other user of the tenant | The same as without sign-in; the token is not used. |",
+				"parameters": [
+					{
+						"name": "provider",
+						"in": "path",
+						"required": true,
+						"description": "Write `tenant`. The identity provider is the one of the tenant named by `tenantId`.",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "tenantId",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"pattern": "^[1-9][0-9]*$",
+							"description": "The tenant whose identity provider signs the user in.",
+							"type": "string"
+						}
+					},
+					{
+						"name": "origin",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"description": "The origin of the page that started the sign-in, for example `https://rooms.example.edu`. It must use https and be a host name of the tenant (`tenantFQDNs`); the token goes to this origin only.",
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"303": {
+						"description": "Redirect to the identity provider. A session cookie keeps the state for the callback.",
+						"headers": {
+							"Location": {
+								"description": "The identity provider's `authorize_url`, with `client_id`, `redirect_uri`, `scope`, `state` and `nonce`; or `/auth/callback?error=<message>`.",
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"Sign-in through an identity provider"
+				],
+				"operationId": "oauth/:provider.create",
+				"summary": "Refused",
+				"x-feathers-method": "create",
+				"x-access": {
+					"anonymous": "Refused.",
+					"superAdmin": "The same as without sign-in; the token is not used.",
+					"tenantAdmin": "The same as without sign-in; the token is not used.",
+					"roomOwner": "The same as without sign-in; the token is not used.",
+					"user": "The same as without sign-in; the token is not used."
+				},
+				"security": [
+					{},
+					{
+						"bearerAuth": []
+					}
+				],
+				"description": "Not a way to sign in: every sign-in starts with `GET /oauth/tenant`.\n\n**Request body**\n\nNot read.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Without sign-in | Refused. |\n| Super admin | The same as without sign-in; the token is not used. |\n| Tenant admin or owner | The same as without sign-in; the token is not used. |\n| Room owner | The same as without sign-in; the token is not used. |\n| Other user of the tenant | The same as without sign-in; the token is not used. |",
+				"parameters": [
+					{
+						"name": "provider",
+						"in": "path",
+						"required": true,
+						"description": "Write `tenant`. The identity provider is the one of the tenant named by `tenantId`.",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"303": {
+						"description": "Always refused: redirects to the sign-in page of this server, `/auth/callback?error=<message>` with \"Not allowed\".",
+						"headers": {
+							"Location": {
+								"description": "`/auth/callback?error=Not%20allowed`",
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/oauth/{provider}/{id}": {
+			"get": {
+				"tags": [
+					"Sign-in through an identity provider"
+				],
+				"operationId": "oauth/:provider.get",
+				"summary": "Refused",
+				"x-feathers-method": "get",
+				"x-access": {
+					"anonymous": "Refused.",
+					"superAdmin": "The same as without sign-in; the token is not used.",
+					"tenantAdmin": "The same as without sign-in; the token is not used.",
+					"roomOwner": "The same as without sign-in; the token is not used.",
+					"user": "The same as without sign-in; the token is not used."
+				},
+				"security": [
+					{},
+					{
+						"bearerAuth": []
+					}
+				],
+				"description": "Not a way to sign in: every sign-in starts with `GET /oauth/tenant`.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Without sign-in | Refused. |\n| Super admin | The same as without sign-in; the token is not used. |\n| Tenant admin or owner | The same as without sign-in; the token is not used. |\n| Room owner | The same as without sign-in; the token is not used. |\n| Other user of the tenant | The same as without sign-in; the token is not used. |",
+				"parameters": [
+					{
+						"name": "provider",
+						"in": "path",
+						"required": true,
+						"description": "Write `tenant`. The identity provider is the one of the tenant named by `tenantId`.",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"description": "Any value.",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"303": {
+						"description": "Always refused: redirects to the sign-in page of this server, `/auth/callback?error=<message>` with \"Not allowed\".",
+						"headers": {
+							"Location": {
+								"description": "`/auth/callback?error=Not%20allowed`",
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/oauth/{provider}/callback": {
+			"get": {
+				"tags": [
+					"Sign-in through an identity provider: callback"
+				],
+				"operationId": "oauth/:provider/callback.find",
+				"summary": "Come back from the identity provider",
+				"x-feathers-method": "find",
+				"x-access": {
+					"anonymous": "Allowed.",
+					"superAdmin": "The same as without sign-in; the token is not used.",
+					"tenantAdmin": "The same as without sign-in; the token is not used.",
+					"roomOwner": "The same as without sign-in; the token is not used.",
+					"user": "The same as without sign-in; the token is not used."
+				},
+				"security": [
+					{},
+					{
+						"bearerAuth": []
+					}
+				],
+				"description": "Where the identity provider sends the browser back to, in the same browser session as the start. Refusals, as a\nredirect to `/auth/callback?error=<message>`:\n\n- \"Invalid OAuth callback\": neither a `code` nor an `error`, or tokens in the request (`access_token`, `id_token`,\n  `refresh_token`), which are never taken from the browser;\n- \"Sign in at the identity provider failed. Ask your administrator.\": the identity provider answered with an\n  error, or exchanging the code failed;\n- \"Action not allowed by rule\": the tenant's rules (`rules`) refuse the user;\n- the origin refusals of the start, when the origin is checked again.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Without sign-in | Allowed. |\n| Super admin | The same as without sign-in; the token is not used. |\n| Tenant admin or owner | The same as without sign-in; the token is not used. |\n| Room owner | The same as without sign-in; the token is not used. |\n| Other user of the tenant | The same as without sign-in; the token is not used. |",
+				"parameters": [
+					{
+						"name": "provider",
+						"in": "path",
+						"required": true,
+						"description": "Write `tenant`. The identity provider is the one of the tenant named by `tenantId`.",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "code",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"description": "The authorization code from the identity provider.",
+							"type": "string"
+						}
+					},
+					{
+						"name": "state",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"description": "The state sent with the start.",
+							"type": "string"
+						}
+					},
+					{
+						"name": "error",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"description": "The identity provider's error, instead of a code.",
+							"type": "string"
+						}
+					},
+					{
+						"name": "error_description",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"303": {
+						"description": "Redirect to the sign-in page of this server. On success it carries a one-time `code` (valid for one minute) that the page exchanges for the access token and hands to the window at the start's `origin`.",
+						"headers": {
+							"Location": {
+								"description": "`/auth/callback?code=<code>`, or `/auth/callback?error=<message>`.",
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "There is no started sign-in in this browser session (\"No valid oAuth response. You must initiate the oAuth flow first\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"Sign-in through an identity provider: callback"
+				],
+				"operationId": "oauth/:provider/callback.create",
+				"summary": "Come back from the identity provider (form post)",
+				"x-feathers-method": "create",
+				"x-access": {
+					"anonymous": "Allowed.",
+					"superAdmin": "The same as without sign-in; the token is not used.",
+					"tenantAdmin": "The same as without sign-in; the token is not used.",
+					"roomOwner": "The same as without sign-in; the token is not used.",
+					"user": "The same as without sign-in; the token is not used."
+				},
+				"security": [
+					{},
+					{
+						"bearerAuth": []
+					}
+				],
+				"description": "For identity providers that post their answer as a form.\n\nWhere the identity provider sends the browser back to, in the same browser session as the start. Refusals, as a\nredirect to `/auth/callback?error=<message>`:\n\n- \"Invalid OAuth callback\": neither a `code` nor an `error`, or tokens in the request (`access_token`, `id_token`,\n  `refresh_token`), which are never taken from the browser;\n- \"Sign in at the identity provider failed. Ask your administrator.\": the identity provider answered with an\n  error, or exchanging the code failed;\n- \"Action not allowed by rule\": the tenant's rules (`rules`) refuse the user;\n- the origin refusals of the start, when the origin is checked again.\n\n**Request body**\n\nThe fields of `find`'s query, in the body.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Without sign-in | Allowed. |\n| Super admin | The same as without sign-in; the token is not used. |\n| Tenant admin or owner | The same as without sign-in; the token is not used. |\n| Room owner | The same as without sign-in; the token is not used. |\n| Other user of the tenant | The same as without sign-in; the token is not used. |",
+				"parameters": [
+					{
+						"name": "provider",
+						"in": "path",
+						"required": true,
+						"description": "Write `tenant`. The identity provider is the one of the tenant named by `tenantId`.",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"303": {
+						"description": "Redirect to the sign-in page of this server. On success it carries a one-time `code` (valid for one minute) that the page exchanges for the access token and hands to the window at the start's `origin`.",
+						"headers": {
+							"Location": {
+								"description": "`/auth/callback?code=<code>`, or `/auth/callback?error=<message>`.",
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "There is no started sign-in in this browser session (\"No valid oAuth response. You must initiate the oAuth flow first\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/tenants": {
 			"get": {
 				"tags": [
@@ -10822,6 +11324,750 @@
 					}
 				}
 			}
+		},
+		"/rules": {
+			"get": {
+				"tags": [
+					"Rules"
+				],
+				"operationId": "rules.find",
+				"summary": "List rules",
+				"x-feathers-method": "find",
+				"x-access": {
+					"superAdmin": "The rules of all tenants.",
+					"tenantAdmin": "Their tenant's rules.",
+					"roomOwner": "None.",
+					"user": "None."
+				},
+				"description": "For a tenant admin or owner the list holds only their own tenant's rules, whatever the query asks for.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | The rules of all tenants. |\n| Tenant admin or owner | Their tenant's rules. |\n| Room owner | None. |\n| Other user of the tenant | None. |",
+				"parameters": [
+					{
+						"name": "$limit",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"minimum": 0,
+							"type": "number"
+						},
+						"description": "Page size. Default and maximum depend on the server configuration."
+					},
+					{
+						"name": "$skip",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"minimum": 0,
+							"type": "number"
+						},
+						"description": "Number of entries to skip."
+					},
+					{
+						"name": "$sort",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"additionalProperties": false,
+							"type": "object",
+							"properties": {
+								"id": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								},
+								"name": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								},
+								"tenantId": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								},
+								"type": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								}
+							}
+						},
+						"description": "Sort order: `$sort[field]=1` ascending, `-1` descending.",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "$select",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "array",
+							"maxItems": 4,
+							"items": {
+								"type": "string",
+								"enum": [
+									"id",
+									"name",
+									"tenantId",
+									"type"
+								]
+							}
+						},
+						"description": "Return only these fields: `$select[]=id&$select[]=name`.",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "id",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"description": "Id of the rule, assigned by the server.",
+									"type": "integer"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"description": "Id of the rule, assigned by the server.",
+											"type": "integer"
+										},
+										"$gte": {
+											"description": "Id of the rule, assigned by the server.",
+											"type": "integer"
+										},
+										"$lt": {
+											"description": "Id of the rule, assigned by the server.",
+											"type": "integer"
+										},
+										"$lte": {
+											"description": "Id of the rule, assigned by the server.",
+											"type": "integer"
+										},
+										"$ne": {
+											"description": "Id of the rule, assigned by the server.",
+											"type": "integer"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"description": "Id of the rule, assigned by the server.",
+												"type": "integer"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"description": "Id of the rule, assigned by the server.",
+												"type": "integer"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "name",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"description": "Name of the rule, for the admins.",
+									"type": "string"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"description": "Name of the rule, for the admins.",
+											"type": "string"
+										},
+										"$gte": {
+											"description": "Name of the rule, for the admins.",
+											"type": "string"
+										},
+										"$lt": {
+											"description": "Name of the rule, for the admins.",
+											"type": "string"
+										},
+										"$lte": {
+											"description": "Name of the rule, for the admins.",
+											"type": "string"
+										},
+										"$ne": {
+											"description": "Name of the rule, for the admins.",
+											"type": "string"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"description": "Name of the rule, for the admins.",
+												"type": "string"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"description": "Name of the rule, for the admins.",
+												"type": "string"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "tenantId",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"description": "The tenant whose sign-ins the rule applies to.",
+									"type": "integer"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"description": "The tenant whose sign-ins the rule applies to.",
+											"type": "integer"
+										},
+										"$gte": {
+											"description": "The tenant whose sign-ins the rule applies to.",
+											"type": "integer"
+										},
+										"$lt": {
+											"description": "The tenant whose sign-ins the rule applies to.",
+											"type": "integer"
+										},
+										"$lte": {
+											"description": "The tenant whose sign-ins the rule applies to.",
+											"type": "integer"
+										},
+										"$ne": {
+											"description": "The tenant whose sign-ins the rule applies to.",
+											"type": "integer"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"description": "The tenant whose sign-ins the rule applies to.",
+												"type": "integer"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"description": "The tenant whose sign-ins the rule applies to.",
+												"type": "integer"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "type",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"description": "`block` or `allow` (may the user sign in), or `gain` (what they get when they do).",
+									"type": "string"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"description": "`block` or `allow` (may the user sign in), or `gain` (what they get when they do).",
+											"type": "string"
+										},
+										"$gte": {
+											"description": "`block` or `allow` (may the user sign in), or `gain` (what they get when they do).",
+											"type": "string"
+										},
+										"$lt": {
+											"description": "`block` or `allow` (may the user sign in), or `gain` (what they get when they do).",
+											"type": "string"
+										},
+										"$lte": {
+											"description": "`block` or `allow` (may the user sign in), or `gain` (what they get when they do).",
+											"type": "string"
+										},
+										"$ne": {
+											"description": "`block` or `allow` (may the user sign in), or `gain` (what they get when they do).",
+											"type": "string"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"description": "`block` or `allow` (may the user sign in), or `gain` (what they get when they do).",
+												"type": "string"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"description": "`block` or `allow` (may the user sign in), or `gain` (what they get when they do).",
+												"type": "string"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "One page of entries.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"description": "One page of results. `$limit` and `$skip` choose the page.",
+									"properties": {
+										"total": {
+											"type": "integer",
+											"description": "Number of all matching entries."
+										},
+										"limit": {
+											"type": "integer"
+										},
+										"skip": {
+											"type": "integer"
+										},
+										"data": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/Rule"
+											}
+										}
+									},
+									"required": [
+										"total",
+										"limit",
+										"skip",
+										"data"
+									]
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The caller is not a tenant admin or owner (\"Not a tenant admin\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"Rules"
+				],
+				"operationId": "rules.create",
+				"summary": "Create a rule",
+				"x-feathers-method": "create",
+				"x-access": {
+					"superAdmin": "In any tenant.",
+					"tenantAdmin": "In their tenant.",
+					"roomOwner": "None.",
+					"user": "None."
+				},
+				"description": "Every field is required. For a tenant admin or owner, `tenantId` is replaced with their own tenant.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | In any tenant. |\n| Tenant admin or owner | In their tenant. |\n| Room owner | None. |\n| Other user of the tenant | None. |",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RuleData"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "The new entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Rule"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "The body does not match the schema, or a rule would grant super admin (\"Rules can no longer grant super admin; make a user super admin directly\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The caller is not a tenant admin or owner (\"Not a tenant admin\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/rules/{id}": {
+			"get": {
+				"tags": [
+					"Rules"
+				],
+				"operationId": "rules.get",
+				"summary": "Get a rule",
+				"x-feathers-method": "get",
+				"x-access": {
+					"superAdmin": "Any rule.",
+					"tenantAdmin": "Their tenant's rules.",
+					"roomOwner": "None.",
+					"user": "None."
+				},
+				"description": "**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Any rule. |\n| Tenant admin or owner | Their tenant's rules. |\n| Room owner | None. |\n| Other user of the tenant | None. |",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Rule"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The caller is not a tenant admin or owner (\"Not a tenant admin\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No such rule, or one of another tenant.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"patch": {
+				"tags": [
+					"Rules"
+				],
+				"operationId": "rules.patch",
+				"summary": "Change a rule",
+				"x-feathers-method": "patch",
+				"x-access": {
+					"superAdmin": "Any rule, also moving it to another tenant.",
+					"tenantAdmin": "Their tenant's rules.",
+					"roomOwner": "None.",
+					"user": "None."
+				},
+				"description": "For a tenant admin or owner, a `tenantId` in the body is replaced with their own tenant.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Any rule, also moving it to another tenant. |\n| Tenant admin or owner | Their tenant's rules. |\n| Room owner | None. |\n| Other user of the tenant | None. |",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RulePatch"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The changed entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Rule"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "The body does not match the schema, or a rule would grant super admin (\"Rules can no longer grant super admin; make a user super admin directly\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The caller is not a tenant admin or owner (\"Not a tenant admin\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No such rule, or one of another tenant.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"Rules"
+				],
+				"operationId": "rules.remove",
+				"summary": "Remove a rule",
+				"x-feathers-method": "remove",
+				"x-access": {
+					"superAdmin": "Any rule.",
+					"tenantAdmin": "Their tenant's rules.",
+					"roomOwner": "None.",
+					"user": "None."
+				},
+				"description": "Takes nothing back that the rule granted.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Any rule. |\n| Tenant admin or owner | Their tenant's rules. |\n| Room owner | None. |\n| Other user of the tenant | None. |",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The deleted entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Rule"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The caller is not a tenant admin or owner (\"Not a tenant admin\"), or the rule belongs to another tenant (\"You are not in the same tenant\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No such rule.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/bot-verify": {
+			"post": {
+				"tags": [
+					"Bot check"
+				],
+				"operationId": "bot-verify.create",
+				"summary": "Check a bot",
+				"x-feathers-method": "create",
+				"x-access": {
+					"superAdmin": "Allowed (the room servers' account counts as super admin).",
+					"tenantAdmin": "None.",
+					"roomOwner": "None.",
+					"user": "None."
+				},
+				"description": "- Policy `disabled`: refused (`botsNotAllowed`).\n- Policy `tokenOnly`: refused without a token (`botsNotAllowed`).\n- Policy `all` and no token: admitted, `verified: false`.\n- With a token (`tokenOnly` or `all`): admitted with `verified: true` when it belongs to an enabled bot key of\n  this tenant and `address` is in that key's ranges; otherwise refused (`botTokenRejected`), without saying why.\n\nAn admitted bot key gets its `lastUsedAt` set.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Allowed (the room servers' account counts as super admin). |\n| Tenant admin or owner | None. |\n| Room owner | None. |\n| Other user of the tenant | None. |",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/BotVerifyData"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Whether the bot may join.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BotVerdict"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "The body has no valid `tenantId` (\"tenantId required\") or no `address` (\"address required\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The caller is not a super admin (\"You do not have the correct permissions.\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No such tenant.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
 		}
 	},
 	"components": {
@@ -10868,6 +12114,139 @@
 				},
 				"required": [
 					"message"
+				]
+			},
+			"LocalAuthentication": {
+				"type": "object",
+				"properties": {
+					"strategy": {
+						"const": "local",
+						"type": "string"
+					},
+					"email": {
+						"description": "The account's e-mail address.",
+						"type": "string"
+					},
+					"password": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"strategy",
+					"email",
+					"password"
+				]
+			},
+			"JwtAuthentication": {
+				"type": "object",
+				"properties": {
+					"strategy": {
+						"const": "jwt",
+						"type": "string"
+					},
+					"accessToken": {
+						"description": "A valid access token.",
+						"type": "string"
+					}
+				},
+				"required": [
+					"strategy",
+					"accessToken"
+				]
+			},
+			"AuthenticationResult": {
+				"type": "object",
+				"properties": {
+					"accessToken": {
+						"description": "The access token (a JWT): send it as `Authorization: Bearer <accessToken>`.",
+						"type": "string"
+					},
+					"authentication": {
+						"type": "object",
+						"properties": {
+							"strategy": {
+								"description": "The strategy that signed the user in.",
+								"type": "string"
+							},
+							"accessToken": {
+								"description": "For `jwt`: the token that was sent.",
+								"type": "string"
+							},
+							"payload": {
+								"description": "The decoded token.",
+								"type": "object",
+								"properties": {
+									"sub": {
+										"description": "The user's id.",
+										"type": "string"
+									},
+									"auth_time": {
+										"description": "When the user signed in (seconds since 1970). Refreshed tokens keep it.",
+										"type": "integer"
+									},
+									"tenantId": {
+										"description": "The user's tenant; `null` for super admins and the room servers' account, `0` for other users without a tenant. The room servers take the token only for rooms of this tenant.",
+										"anyOf": [
+											{
+												"type": "integer"
+											},
+											{
+												"type": "null"
+											}
+										]
+									},
+									"iat": {
+										"description": "Issued at (seconds since 1970).",
+										"type": "integer"
+									},
+									"exp": {
+										"description": "Expires at (seconds since 1970).",
+										"type": "integer"
+									},
+									"aud": {
+										"type": "string"
+									},
+									"jti": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sub",
+									"auth_time",
+									"tenantId",
+									"iat",
+									"exp",
+									"aud",
+									"jti"
+								]
+							}
+						},
+						"required": [
+							"strategy",
+							"payload"
+						]
+					},
+					"user": {
+						"description": "The signed-in user, as `GET /users/{id}` returns it.",
+						"$ref": "#/components/schemas/User"
+					}
+				},
+				"required": [
+					"accessToken",
+					"authentication",
+					"user"
+				]
+			},
+			"TokenRefreshResult": {
+				"type": "object",
+				"properties": {
+					"accessToken": {
+						"description": "A new access token.",
+						"type": "string"
+					}
+				},
+				"required": [
+					"accessToken"
 				]
 			},
 			"Tenant": {
@@ -13505,6 +14884,283 @@
 						"type": "boolean"
 					}
 				}
+			},
+			"Rule": {
+				"additionalProperties": false,
+				"type": "object",
+				"properties": {
+					"id": {
+						"description": "Id of the rule, assigned by the server.",
+						"type": "integer"
+					},
+					"name": {
+						"description": "Name of the rule, for the admins.",
+						"type": "string"
+					},
+					"tenantId": {
+						"description": "The tenant whose sign-ins the rule applies to.",
+						"type": "integer"
+					},
+					"parameter": {
+						"description": "The user attribute the rule looks at: `email`, `name`, `ssoId` or `tenantId`. Empty for `anyone`.",
+						"type": "string"
+					},
+					"method": {
+						"description": "How `value` is compared: `equals`, `contains`, `startswith`, `endswith`, or `anyone` (matches everyone, tests nothing). E-mail addresses are compared without regard to case.",
+						"type": "string"
+					},
+					"negate": {
+						"description": "Turns the comparison around (\"does not contain\" and so on).",
+						"type": "boolean"
+					},
+					"value": {
+						"description": "What the attribute is compared with.",
+						"type": "string"
+					},
+					"action": {
+						"description": "For `gain` rules, what the user gets: `groupUsers` (membership of the group in `accessId`), `tenantAdmins` or `tenantOwners`. Empty for `block` and `allow`.",
+						"type": "string"
+					},
+					"type": {
+						"description": "`block` or `allow` (may the user sign in), or `gain` (what they get when they do).",
+						"type": "string"
+					},
+					"accessId": {
+						"description": "For `groupUsers`: the id of the group, a group of the same tenant. Empty otherwise.",
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"tenantId",
+					"parameter",
+					"method",
+					"negate",
+					"value",
+					"action",
+					"type",
+					"accessId"
+				]
+			},
+			"RuleData": {
+				"additionalProperties": false,
+				"type": "object",
+				"properties": {
+					"name": {
+						"description": "Name of the rule, for the admins.",
+						"type": "string"
+					},
+					"tenantId": {
+						"description": "The tenant whose sign-ins the rule applies to.",
+						"type": "integer"
+					},
+					"parameter": {
+						"description": "The user attribute the rule looks at: `email`, `name`, `ssoId` or `tenantId`. Empty for `anyone`.",
+						"type": "string"
+					},
+					"method": {
+						"description": "How `value` is compared: `equals`, `contains`, `startswith`, `endswith`, or `anyone` (matches everyone, tests nothing). E-mail addresses are compared without regard to case.",
+						"type": "string"
+					},
+					"negate": {
+						"description": "Turns the comparison around (\"does not contain\" and so on).",
+						"type": "boolean"
+					},
+					"value": {
+						"description": "What the attribute is compared with.",
+						"type": "string"
+					},
+					"action": {
+						"description": "For `gain` rules, what the user gets: `groupUsers` (membership of the group in `accessId`), `tenantAdmins` or `tenantOwners`. Empty for `block` and `allow`.",
+						"type": "string"
+					},
+					"type": {
+						"description": "`block` or `allow` (may the user sign in), or `gain` (what they get when they do).",
+						"type": "string"
+					},
+					"accessId": {
+						"description": "For `groupUsers`: the id of the group, a group of the same tenant. Empty otherwise.",
+						"type": "string"
+					}
+				},
+				"required": [
+					"name",
+					"tenantId",
+					"parameter",
+					"method",
+					"negate",
+					"value",
+					"action",
+					"type",
+					"accessId"
+				]
+			},
+			"RulePatch": {
+				"additionalProperties": false,
+				"type": "object",
+				"properties": {
+					"name": {
+						"description": "Name of the rule, for the admins.",
+						"type": "string"
+					},
+					"tenantId": {
+						"description": "The tenant whose sign-ins the rule applies to.",
+						"type": "integer"
+					},
+					"parameter": {
+						"description": "The user attribute the rule looks at: `email`, `name`, `ssoId` or `tenantId`. Empty for `anyone`.",
+						"type": "string"
+					},
+					"method": {
+						"description": "How `value` is compared: `equals`, `contains`, `startswith`, `endswith`, or `anyone` (matches everyone, tests nothing). E-mail addresses are compared without regard to case.",
+						"type": "string"
+					},
+					"negate": {
+						"description": "Turns the comparison around (\"does not contain\" and so on).",
+						"type": "boolean"
+					},
+					"value": {
+						"description": "What the attribute is compared with.",
+						"type": "string"
+					},
+					"action": {
+						"description": "For `gain` rules, what the user gets: `groupUsers` (membership of the group in `accessId`), `tenantAdmins` or `tenantOwners`. Empty for `block` and `allow`.",
+						"type": "string"
+					},
+					"type": {
+						"description": "`block` or `allow` (may the user sign in), or `gain` (what they get when they do).",
+						"type": "string"
+					},
+					"accessId": {
+						"description": "For `groupUsers`: the id of the group, a group of the same tenant. Empty otherwise.",
+						"type": "string"
+					}
+				}
+			},
+			"BotVerifyData": {
+				"type": "object",
+				"properties": {
+					"tenantId": {
+						"description": "The tenant of the room the bot connects to.",
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "string"
+							}
+						]
+					},
+					"botToken": {
+						"description": "The token the bot presented, if any.",
+						"type": "string"
+					},
+					"address": {
+						"description": "The IP address the bot connects from.",
+						"type": "string"
+					}
+				},
+				"required": [
+					"tenantId",
+					"address"
+				]
+			},
+			"BotVerdict": {
+				"anyOf": [
+					{
+						"description": "Admitted with a valid bot key of the tenant.",
+						"type": "object",
+						"properties": {
+							"allowed": {
+								"const": true,
+								"type": "boolean"
+							},
+							"verified": {
+								"const": true,
+								"type": "boolean"
+							},
+							"label": {
+								"description": "Label of the bot key that matched.",
+								"type": "string"
+							},
+							"credentialId": {
+								"description": "Id of the bot key that matched.",
+								"type": "integer"
+							},
+							"jobTypes": {
+								"type": "array",
+								"items": {
+									"anyOf": [
+										{
+											"const": "recorder",
+											"type": "string"
+										},
+										{
+											"const": "transcriber",
+											"type": "string"
+										},
+										{
+											"const": "streamer",
+											"type": "string"
+										}
+									]
+								}
+							}
+						},
+						"required": [
+							"allowed",
+							"verified",
+							"label",
+							"credentialId"
+						]
+					},
+					{
+						"description": "Admitted without a token: the tenant lets in any bot (`all`).",
+						"type": "object",
+						"properties": {
+							"allowed": {
+								"const": true,
+								"type": "boolean"
+							},
+							"verified": {
+								"const": false,
+								"type": "boolean"
+							}
+						},
+						"required": [
+							"allowed",
+							"verified"
+						]
+					},
+					{
+						"description": "Refused.",
+						"type": "object",
+						"properties": {
+							"allowed": {
+								"const": false,
+								"type": "boolean"
+							},
+							"reason": {
+								"description": "`botsNotAllowed`: the policy refuses bots (or bots without a token). `botTokenRejected`: the token is unknown, its key is disabled, or the address is outside its ranges; the answer does not say which.",
+								"anyOf": [
+									{
+										"const": "botsNotAllowed",
+										"type": "string"
+									},
+									{
+										"const": "botTokenRejected",
+										"type": "string"
+									}
+								]
+							}
+						},
+						"required": [
+							"allowed",
+							"reason"
+						]
+					}
+				]
 			}
 		}
 	}

@@ -199,17 +199,33 @@ const responses = (method: MethodDoc, ok: Json): Json => {
 const success = (docs: MethodDoc, status: number, description: string, schema: () => Json): Json => {
 	if (!docs.response) return { [status]: { description, content: { 'application/json': { schema: schema() } } } };
 
-	const { status: own, description: text, schema: body } = docs.response;
+	const { status: own, description: text, schema: body, list, location } = docs.response;
+	const bodySchema = body ? (list ? { type: 'array', items: ref(plain(body).$id) } : ref(plain(body).$id)) : undefined;
 
-	return { [own]: { description: text, ...(body ? { content: { 'application/json': { schema: ref(plain(body).$id) } } } : {}) } };
+	return { [own]: {
+		description: text,
+		...(location ? { headers: { Location: { description: location, schema: { type: 'string' } } } } : {}),
+		...(bodySchema ? { content: { 'application/json': { schema: bodySchema } } } : {})
+	} };
 };
+
+/** Feathers writes path parameters as `:name`, OpenAPI as `{name}`. */
+const pathNames = (path: string): string[] => [ ...path.matchAll(/:(\w+)/g) ].map((m) => m[1]);
+const openApiPath = (path: string): string => `/${path.replace(/:(\w+)/g, '{$1}')}`;
 
 const bodyVariants = (create: TObject | BodyVariant[]): BodyVariant[] =>
 	(Array.isArray(create) ? create : [ { schema: create, for: '' } ]);
 
 const operations = (doc: ServiceDoc, method: ServiceMethod, docs: MethodDoc): { path: string, verb: string, op: Json } => {
 	const name = () => responseSchemaName(doc);
-	const idParam = { name: 'id', in: 'path', required: true, schema: { type: 'integer' } };
+	const servicePath = openApiPath(doc.path);
+	const pathParams = pathNames(doc.path).map((param) => ({
+		name: param, in: 'path', required: true, description: doc.pathParameters?.[param], schema: { type: 'string' }
+	}));
+	const idParam = docs.idParameter
+		? { name: 'id', in: 'path', required: true, description: docs.idParameter.description, schema: { type: docs.idParameter.type } }
+		: { name: 'id', in: 'path', required: true, schema: { type: 'integer' } };
+	const withId = [ ...pathParams, idParam ];
 	const base = {
 		tags: [ doc.title ],
 		operationId: `${doc.path}.${method}`,
@@ -222,53 +238,65 @@ const operations = (doc: ServiceDoc, method: ServiceMethod, docs: MethodDoc): { 
 
 	switch (method) {
 		case 'find':
-			return { path: `/${doc.path}`,
+			return { path: servicePath,
 				verb: 'get',
 				op: {
 					...base,
 					description: describe(docs),
-					parameters: queryParameters(doc),
+					parameters: [ ...pathParams, ...queryParameters(doc) ],
 					responses: responses(docs, success(docs, 200, 'One page of entries.', () => pageOf(name())))
 				} };
 		case 'get':
-			return { path: `/${doc.path}/{id}`,
+			return { path: `${servicePath}/{id}`,
 				verb: 'get',
 				op: {
-					...base, description: describe(docs), parameters: [ idParam ], responses: responses(docs, success(docs, 200, 'The entry.', () => ref(name())))
+					...base, description: describe(docs), parameters: withId, responses: responses(docs, success(docs, 200, 'The entry.', () => ref(name())))
 				} };
 		case 'create': {
+			if (docs.noBody) {
+				return { path: servicePath,
+					verb: 'post',
+					op: {
+						...base,
+						description: describe(docs, `**Request body**\n\n${docs.noBody}`),
+						...(pathParams.length ? { parameters: pathParams } : {}),
+						responses: responses(docs, success(docs, 201, 'The new entry.', () => ref(name())))
+					} };
+			}
+
 			const variants = bodyVariants(doc.schemas.create as TObject | BodyVariant[]);
 			const schemas = variants.map((v) => ref(plain(v.schema).$id));
 			const who = variants.length > 1
 				? `**Request body**\n\n${ variants.map((v) => `- \`${plain(v.schema).$id}\`: ${v.for}`).join('\n')}`
 				: undefined;
 
-			return { path: `/${doc.path}`,
+			return { path: servicePath,
 				verb: 'post',
 				op: {
 					...base,
 					description: describe(docs, who),
+					...(pathParams.length ? { parameters: pathParams } : {}),
 					requestBody: { required: true, content: { 'application/json': { schema: schemas.length > 1 ? { anyOf: schemas } : schemas[0] } } },
 					responses: responses(docs, success(docs, 201, 'The new entry.', () => ref(name())))
 				} };
 		}
 		case 'patch':
-			return { path: `/${doc.path}/{id}`,
+			return { path: `${servicePath}/{id}`,
 				verb: 'patch',
 				op: {
 					...base,
 					description: describe(docs),
-					parameters: [ idParam ],
+					parameters: withId,
 					requestBody: { required: true, content: { 'application/json': { schema: ref(plain(doc.schemas.patch as TObject).$id) } } },
 					responses: responses(docs, success(docs, 200, 'The changed entry.', () => ref(name())))
 				} };
 		case 'remove':
-			return { path: `/${doc.path}/{id}`,
+			return { path: docs.withoutId ? servicePath : `${servicePath}/{id}`,
 				verb: 'delete',
 				op: {
 					...base,
 					description: describe(docs),
-					parameters: [ idParam ],
+					...(docs.withoutId ? (pathParams.length ? { parameters: pathParams } : {}) : { parameters: withId }),
 					responses: responses(docs, success(docs, 200, 'The deleted entry.', () => ref(name())))
 				} };
 		default:
@@ -292,7 +320,14 @@ export const docProblems = (doc: ServiceDoc): string[] => {
 	for (const method of Object.keys(doc.methodDocs)) {
 		if (!doc.methods.includes(method as ServiceMethod)) problems.push(`${doc.path}.${method} is documented but not exposed`);
 	}
-	if (doc.methods.includes('create') && !doc.schemas.create) problems.push(`${doc.path}: create has no body schema`);
+	if (doc.methods.includes('create') && !doc.schemas.create && !doc.methodDocs.create?.noBody) problems.push(`${doc.path}: create has no body schema`);
+	for (const param of pathNames(doc.path)) {
+		if (!doc.pathParameters?.[param]) problems.push(`${doc.path}: path parameter :${param} has no description`);
+	}
+	for (const [ method, docs ] of Object.entries(doc.methodDocs)) {
+		if (docs?.withoutId && method !== 'remove') problems.push(`${doc.path}.${method}: withoutId is only for remove`);
+		if (docs?.noBody && method !== 'create') problems.push(`${doc.path}.${method}: noBody is only for create`);
+	}
 	if (doc.methods.includes('patch') && !doc.schemas.patch) problems.push(`${doc.path}: patch has no body schema`);
 
 	return problems;
