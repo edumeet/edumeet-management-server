@@ -1,7 +1,7 @@
 // For more information about this file see https://dove.feathersjs.com/guides/cli/application.html
 import { feathers } from '@feathersjs/feathers';
 import configuration from '@feathersjs/configuration';
-import { koa, rest, bodyParser, errorHandler, parseAuthentication, cors, serveStatic } from '@feathersjs/koa';
+import { koa, rest, bodyParser, parseAuthentication, cors, serveStatic } from '@feathersjs/koa';
 import socketio from '@feathersjs/socketio';
 
 import type { Application, HookContext, NextFunction } from './declarations';
@@ -13,6 +13,7 @@ import { authentication } from './authentication';
 import { services } from './services/index';
 import { channels } from './channels';
 import { authCallback } from './authCallback';
+import { errorHandler } from './errorHandler';
 import { dynamicOAuthSetup } from './hooks/dynamicOAuth';
 import { authLogout } from './authLogout';
 import { authLogoutClose } from './authLogoutClose';
