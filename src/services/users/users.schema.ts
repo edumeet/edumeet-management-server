@@ -109,6 +109,16 @@ export const userQuerySchema = Type.Intersect(
 export type UserQuery = Static<typeof userQuerySchema>
 export const userQueryValidator = getValidator(userQuerySchema, queryValidator);
 export const userQueryResolver = resolve<UserQuery, HookContext>({
+	// A user without a tenant belongs to no tenant's list: they see only themselves. Without
+	// this the tenant below stays open and they would see the users of every tenant.
+	id: async (value, query, context) => {
+		const user = context.params.user;
+
+		if (user && user.tenantId == null)
+			return user.id;
+
+		return value;
+	},
 	// Authenticated users can only query within their tenant
 	tenantId: async (value, query, context) => {
 		if (context.params.user?.tenantId != null) {
