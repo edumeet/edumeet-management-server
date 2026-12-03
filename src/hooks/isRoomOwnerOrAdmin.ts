@@ -1,4 +1,4 @@
-import { Forbidden } from '@feathersjs/errors';
+import { Forbidden, BadRequest } from '@feathersjs/errors';
 import { HookContext } from '../declarations';
 import { strictId } from './strictId';
 
@@ -71,7 +71,7 @@ const checkRooms = (path?: RoomRowPath) => async (context: HookContext): Promise
 
 	const roomIds = await roomsOfRequest(context, path ?? context.path as RoomRowPath);
 
-	if (roomIds.length === 0) throw new Error('No room id provided');
+	if (roomIds.length === 0) throw new BadRequest('No room id provided');
 
 	for (const roomId of roomIds) await assertRoomOwnerOrAdmin(context, roomId);
 };

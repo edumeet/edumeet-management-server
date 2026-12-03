@@ -1,3 +1,4 @@
+import { Forbidden, NotFound } from '@feathersjs/errors';
 import { HookContext } from '../declarations';
 import { strictId } from './strictId';
 
@@ -12,8 +13,8 @@ export const notInSameTenantByContextId = async (context: HookContext) => {
 	if (validationRecord) {
 		// TODO context.params.user.id (creator id could be an additional check)
 		if (parseInt(validationRecord.tenantId) != parseInt(context.params.user.tenantId))
-			throw new Error('You are not in the same tenant');
+			throw new Forbidden('You are not in the same tenant');
 	} else {
-		throw new Error('Record not found!');
+		throw new NotFound('Record not found!');
 	}
 };

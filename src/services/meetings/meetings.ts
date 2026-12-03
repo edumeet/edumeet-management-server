@@ -1,3 +1,4 @@
+import { NotFound } from '@feathersjs/errors';
 import { authenticate } from '@feathersjs/authentication';
 import { hooks as schemaHooks } from '@feathersjs/schema';
 import type { Knex } from 'knex';
@@ -138,7 +139,7 @@ export const scopeGetVisibility = async (context: HookContext): Promise<void> =>
 	const visibleIds = await computeVisibleMeetingIds(context, user.id);
 
 	if (!visibleIds.includes(Number(context.id)))
-		throw new Error('Meeting not found');
+		throw new NotFound('Meeting not found');
 };
 
 // rewrites query.upcomingForMe into an id $in filter of meetings the user organizes or attends

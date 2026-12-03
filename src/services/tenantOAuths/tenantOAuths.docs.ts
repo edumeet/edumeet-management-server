@@ -11,7 +11,7 @@ import {
 import { tenantOAuthPath, tenantOAuthMethods } from './tenantOAuths.shared';
 
 const notAuthenticated = { status: 401, when: 'No valid access token.' };
-const notAdmin = { status: 500, when: 'The caller is not an admin of a tenant ("Not a tenant admin"). This is a plain error, not a 403.' };
+const notAdmin = { status: 403, when: 'The caller is not an admin of a tenant ("Not a tenant admin").' };
 
 export const tenantOAuthDocs: ServiceDoc = {
 	path: tenantOAuthPath,
@@ -104,7 +104,7 @@ export const tenantOAuthDocs: ServiceDoc = {
 				notAuthenticated,
 				{ status: 404, when: 'No such entry.' },
 				notAdmin,
-				{ status: 500, when: 'A tenant admin named an entry of another tenant ("You are not in the same tenant"). This is a plain error, not a 404.' }
+				{ status: 403, when: 'A tenant admin named an entry of another tenant ("You are not in the same tenant").' }
 			]
 		}
 	}

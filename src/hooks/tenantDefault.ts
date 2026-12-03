@@ -1,3 +1,4 @@
+import { NotAuthenticated } from '@feathersjs/errors';
 import { HookContext } from '../declarations';
 
 // The locks are the super administrator's: a tenant admin may change what is not locked, never
@@ -11,7 +12,7 @@ export const stripLocks = (context: HookContext): void => {
 export const tenantDefault = async (context: HookContext): Promise<void> => {
 	// If the user is not logged in, throw an error.
 	if (context.params.provider && !context.params.user)
-		throw new Error('You are not logged in');
+		throw new NotAuthenticated('You are not logged in');
 
 	const originalid = context.id;
 	const defaultsService = context.app.service('defaults');
