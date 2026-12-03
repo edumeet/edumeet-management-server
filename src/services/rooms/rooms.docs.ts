@@ -80,7 +80,7 @@ export const roomDocs: ServiceDoc = {
 				{ status: 400, when: 'The body does not match the schema, or the tenant already has a room of that name.' },
 				notAuthenticated,
 				{ status: 403, when: '`defaultRoleId` is a role of another tenant.' },
-				{ status: 500, when: 'A room limit is reached ("Room limit reached!"). This is a plain error, not a 4xx.' }
+				{ status: 403, when: 'A room limit is reached ("Room limit reached!" or "Room limit reached! (for this user)").' }
 			]
 		},
 		patch: {

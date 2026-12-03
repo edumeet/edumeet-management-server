@@ -68,7 +68,7 @@ Only the fields listed for a service can be filtered on.
 
 Errors come back as JSON with an HTTP status: `400` for a body or query that does not match the schema, `401` without a valid token, `403` when the caller may not do this, `404` for an entry that does not exist or that the caller may not see.
 
-Some permission checks still throw plain errors, which come back as `500` with only a `message`. The operations say where.
+A `500` is a fault on the server, not a refusal.
 
 ## WebSocket and the typed client
 
