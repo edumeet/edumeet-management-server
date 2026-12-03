@@ -17,27 +17,15 @@ const NOT_DOCUMENTED_YET = [
 	'oauth/:provider/callback',
 	'bot-providers',
 	'bot-verify',
-	'groups',
-	'groupUsers',
 	'invite-server-status',
 	'invite-tests',
 	'meeting-activity',
 	'meetingAttendees',
 	'meetingOccurrenceRsvps',
 	'meetings',
-	'permissions',
-	'resolvedUsers',
-	'rolePermissions',
-	'roles',
-	'roomGroupRoles',
-	'roomOwners',
-	'roomUserRoles',
 	'rules',
-	'tenantAdmins',
 	'tenantBotCredentials',
-	'tenantInviteConfigs',
-	'tenantOwners',
-	'users'
+	'tenantInviteConfigs'
 ];
 
 const externalMethods = (path: string): string[] => {

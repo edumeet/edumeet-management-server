@@ -10,10 +10,10 @@ import { roleSchema } from '../roles/roles.schema';
 // Main data model schema
 export const roomGroupRoleSchema = Type.Object(
 	{
-		id: Type.Integer(),
-		roomId: Type.Integer(),
-		groupId: Type.Integer(),
-		roleId: Type.Integer(),
+		id: Type.Integer({ description: 'Id of the entry, assigned by the server.' }),
+		roomId: Type.Integer({ description: 'The room.' }),
+		groupId: Type.Integer({ description: 'The group.' }),
+		roleId: Type.Integer({ description: 'The role the group\'s members get in the room.' }),
 		role: Type.Ref(roleSchema),
 	},
 	{ $id: 'RoomGroupRole', additionalProperties: false }

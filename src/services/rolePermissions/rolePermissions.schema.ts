@@ -10,10 +10,10 @@ import { permissionSchema } from '../permissions/permissions.schema';
 // Main data model schema
 export const rolePermissionSchema = Type.Object(
 	{
-		id: Type.Integer(),
-		roleId: Type.Integer(),
-		permissionId: Type.Integer(),
-		permission: Type.Ref(permissionSchema),
+		id: Type.Integer({ description: 'Id of the entry, assigned by the server.' }),
+		roleId: Type.Integer({ description: 'The role.' }),
+		permissionId: Type.Integer({ description: 'The permission the role has.' }),
+		permission: Type.Ref(permissionSchema, { description: 'Read only: the permission itself.' }),
 	},
 	{ $id: 'RolePermission', additionalProperties: false }
 );
