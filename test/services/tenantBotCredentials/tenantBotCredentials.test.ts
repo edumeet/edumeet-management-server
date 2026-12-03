@@ -130,6 +130,19 @@ describe('tenantBotCredentials service', () => {
 			);
 		});
 
+		it('does not show the credentials to a user who is not a tenant admin', async () => {
+			const user = admin({ tenantAdmin: false, tenantOwner: false });
+
+			await assert.rejects(app.service('tenantBotCredentials').find({ ...user, query: {} }), /Not a tenant admin/);
+			await assert.rejects(app.service('tenantBotCredentials').get(createdId, user), /Not a tenant admin/);
+		});
+
+		it('shows them to a tenant owner', async () => {
+			const listed = await app.service('tenantBotCredentials').find({ ...admin({ tenantAdmin: false, tenantOwner: true }), query: {}, paginate: false }) as { id: number }[];
+
+			assert.ok(listed.some((row) => Number(row.id) === createdId));
+		});
+
 		it('refuses an admin of another tenant on patch and remove', async () => {
 			await assert.rejects(app.service('tenantBotCredentials').patch(createdId, { enabled: false }, admin({ tenantId: tenantId + 1 })), /same tenant/);
 			await assert.rejects(app.service('tenantBotCredentials').remove(createdId, admin({ tenantId: tenantId + 1 })), /same tenant/);
