@@ -68,19 +68,22 @@ export const roomDocs: ServiceDoc = {
 				'The name is stored in lower case. The caller becomes the first owner of the new room.',
 				'Settings that are left out get the defaults given in the field descriptions.',
 				'',
-				'Except for super admins, the tenant\'s room limits apply (see `defaults`).'
+				'Except for super admins, the tenant\'s room limits apply (see `defaults`): `numberLimit` for the',
+				'tenant\'s rooms in all, `managerManagedRoomNumberLimit` for the rooms each tenant admin or owner has',
+				'created, `userManagedRoomNumberLimit` for the rooms each other user has created. With a limit of N,',
+				'the create of room N + 1 is refused. No value means no limit; `0` means no rooms.'
 			].join('\n'),
 			access: {
 				superAdmin: 'In any tenant (the body must name it). No room limits.',
-				tenantAdmin: 'In their tenant, within the tenant\'s room limit.',
-				roomOwner: 'In their tenant, within the tenant\'s limit and their own limit.',
-				user: 'In their tenant, within the tenant\'s limit and their own limit.'
+				tenantAdmin: 'In their tenant, within the tenant\'s limit and the managers\' limit.',
+				roomOwner: 'In their tenant, within the tenant\'s limit and the users\' limit.',
+				user: 'In their tenant, within the tenant\'s limit and the users\' limit.'
 			},
 			errors: [
 				{ status: 400, when: 'The body does not match the schema, or the tenant already has a room of that name.' },
 				notAuthenticated,
 				{ status: 403, when: '`defaultRoleId` is a role of another tenant.' },
-				{ status: 500, when: 'A room limit is reached ("Room limit reached!"). This is a plain error, not a 4xx.' }
+				{ status: 403, when: 'A room limit is reached: the tenant\'s ("Room limit reached!") or the caller\'s own ("Room limit reached! (for this user)").' }
 			]
 		},
 		patch: {

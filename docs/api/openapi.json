@@ -414,11 +414,11 @@
 				"x-feathers-method": "create",
 				"x-access": {
 					"superAdmin": "In any tenant (the body must name it). No room limits.",
-					"tenantAdmin": "In their tenant, within the tenant's room limit.",
-					"roomOwner": "In their tenant, within the tenant's limit and their own limit.",
-					"user": "In their tenant, within the tenant's limit and their own limit."
+					"tenantAdmin": "In their tenant, within the tenant's limit and the managers' limit.",
+					"roomOwner": "In their tenant, within the tenant's limit and the users' limit.",
+					"user": "In their tenant, within the tenant's limit and the users' limit."
 				},
-				"description": "The name is stored in lower case. The caller becomes the first owner of the new room.\nSettings that are left out get the defaults given in the field descriptions.\n\nExcept for super admins, the tenant's room limits apply (see `defaults`).\n\n**Request body**\n\n- `RoomData`: Everyone except super admins. A `tenantId` in the body is ignored; the room is created in the caller's tenant.\n- `RoomDataSuperAdmin`: Super admins, who must name the tenant.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | In any tenant (the body must name it). No room limits. |\n| Tenant admin or owner | In their tenant, within the tenant's room limit. |\n| Room owner | In their tenant, within the tenant's limit and their own limit. |\n| Other user of the tenant | In their tenant, within the tenant's limit and their own limit. |",
+				"description": "The name is stored in lower case. The caller becomes the first owner of the new room.\nSettings that are left out get the defaults given in the field descriptions.\n\nExcept for super admins, the tenant's room limits apply (see `defaults`): `numberLimit` for the\ntenant's rooms in all, `managerManagedRoomNumberLimit` for the rooms each tenant admin or owner has\ncreated, `userManagedRoomNumberLimit` for the rooms each other user has created. With a limit of N,\nthe create of room N + 1 is refused. No value means no limit; `0` means no rooms.\n\n**Request body**\n\n- `RoomData`: Everyone except super admins. A `tenantId` in the body is ignored; the room is created in the caller's tenant.\n- `RoomDataSuperAdmin`: Super admins, who must name the tenant.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | In any tenant (the body must name it). No room limits. |\n| Tenant admin or owner | In their tenant, within the tenant's limit and the managers' limit. |\n| Room owner | In their tenant, within the tenant's limit and the users' limit. |\n| Other user of the tenant | In their tenant, within the tenant's limit and the users' limit. |",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -468,17 +468,7 @@
 						}
 					},
 					"403": {
-						"description": "`defaultRoleId` is a role of another tenant.",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/Error"
-								}
-							}
-						}
-					},
-					"500": {
-						"description": "A room limit is reached (\"Room limit reached!\"). This is a plain error, not a 4xx.",
+						"description": "`defaultRoleId` is a role of another tenant. Or: A room limit is reached: the tenant's (\"Room limit reached!\") or the caller's own (\"Room limit reached! (for this user)\").",
 						"content": {
 							"application/json": {
 								"schema": {
