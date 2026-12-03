@@ -11,7 +11,9 @@ declare module './declarations' {
 
 export const postgresql = (app: Application) => {
 	const config = app.get('postgresql');
-	const db = knex(config!);
+	// Error messages reach the client and carry the query: with the placeholders, not with the
+	// values filled in (on MySQL/MariaDB knex would put e.g. a password hash there).
+	const db = knex({ ...config!, compileSqlOnError: false });
 
 	app.set('postgresqlClient', db);
 };
