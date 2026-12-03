@@ -116,7 +116,8 @@ const addOrganizerAsAttendee = async (context: HookContext): Promise<void> => {
 			meetingId: Number(meeting.id),
 			userId: Number(meeting.organizerId),
 			email,
-			name: organizer.name
+			// A user may have no name (null), which the attendee's optional name does not take.
+			...(organizer.name ? { name: organizer.name } : {})
 		}, { provider: undefined }) as { id: number | string };
 
 		await context.app.service('meetingAttendees').patch(
