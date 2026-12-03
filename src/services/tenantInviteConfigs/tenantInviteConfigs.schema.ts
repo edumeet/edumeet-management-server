@@ -5,6 +5,7 @@ import type { Static } from '@feathersjs/typebox';
 import type { HookContext } from '../../declarations';
 import { dataValidator, queryValidator } from '../../validators';
 import { encrypt } from '../../invites/crypto';
+import { isSuperAdmin } from '../../hooks/accessDecision';
 
 export const tenantInviteConfigSchema = Type.Object(
 	{
@@ -100,8 +101,15 @@ export type TenantInviteConfigQuery = Static<typeof tenantInviteConfigQuerySchem
 export const tenantInviteConfigQueryValidator = getValidator(tenantInviteConfigQuerySchema, queryValidator);
 export const tenantInviteConfigQueryResolver = resolve<TenantInviteConfigQuery, HookContext>({
 	tenantId: async (value, _query, context) => {
-		if (context.params.user?.tenantId != null)
-			return parseInt(String(context.params.user.tenantId));
+		const user = context.params.user;
+
+		if (user?.tenantId != null)
+			return parseInt(String(user.tenantId));
+
+		// A user without a tenant who is no super admin has no settings to read. Without this the
+		// tenant stays open and they would read every tenant's settings.
+		if (user && !isSuperAdmin(user.roles))
+			return { $in: [] };
 
 		return value;
 	}
