@@ -3,23 +3,31 @@ import DOMPurify from 'isomorphic-dompurify';
 import type { Application } from './declarations';
 
 import type { TenantOAuth } from './services/tenantOAuths/tenantOAuths.schema';
+import { tenantCallbackUrl } from './hooks/dynamicOAuth';
 
 type RedirectUriSource = Pick<TenantOAuth, 'redirect_uri' | 'end_session_endpoint' | 'key'>;
 
-function getOriginFromRedirectUri(row: RedirectUriSource | undefined): string | undefined {
-	if (!row) {
-		return undefined;
-	}
-
-	if (!row.redirect_uri) {
+function originOf(url: string | undefined): string | undefined {
+	if (!url) {
 		return undefined;
 	}
 
 	try {
-		return new URL(row.redirect_uri).origin;
+		return new URL(url).origin;
 	} catch {
 		return undefined;
 	}
+}
+
+// Where the identity provider sends the browser after its logout. It has to be absolute
+// (RP-Initiated Logout 1.0): a provider that compares it with its list of allowed addresses
+// refuses a relative one. Without a redirect_uri of its own the tenant signs in through
+// <MGMT_URL>/oauth/tenant/callback, so its users come back to that origin. Never taken from
+// the request, whose Host the sender chooses.
+function closeUrlFor(app: Application, row: RedirectUriSource | undefined): string {
+	const origin = originOf(row?.redirect_uri) ?? originOf(tenantCallbackUrl(app));
+
+	return origin ? `${origin}/auth/logout-close` : '/auth/logout-close';
 }
 
 export const authLogout = () => {
@@ -54,10 +62,7 @@ export const authLogout = () => {
 			? res[0]
 			: res.data?.[0];
 
-		const origin = getOriginFromRedirectUri(row);
-		const closeUrl = origin
-			? `${origin}/auth/logout-close`
-			: '/auth/logout-close';
+		const closeUrl = closeUrlFor(app, row);
 
 		const endSessionEndpoint = row?.end_session_endpoint;
 
