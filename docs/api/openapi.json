@@ -3,7 +3,7 @@
 	"info": {
 		"title": "eduMEET management server API",
 		"version": "0.1.0",
-		"description": "The management server keeps eduMEET's tenants, users, rooms, roles and meetings. The admin UI and the room servers use this API, and so can your own tools.\n\nThis reference lists each service with its fields, the requests it accepts and **who may call it**. The rules about who may call a method are in the \"Access\" table of each operation.\n\n> Work in progress: only some services are documented so far.\n\n## Signing in\n\nEvery request needs an access token, sent as `Authorization: Bearer <accessToken>`.\n\nAccounts with a password get a token like this:\n\n```sh\ncurl -X POST https://edumeet.example.com/mgmt/authentication \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"strategy\": \"local\", \"email\": \"admin@example.com\", \"password\": \"…\"}'\n```\n\nThe response holds `accessToken` (a JWT, valid for one day by default) and the signed-in `user`. Users of a tenant with its own identity provider sign in through it in the browser instead. `POST /token-refresh` with a valid token returns a new one, up to the session's maximum age.\n\n## Who may do what\n\nFour kinds of caller are told apart:\n\n| Caller | Who |\n| --- | --- |\n| Super admin | A user with the role `super-admin`, or the room servers' account (`edumeet-server`). May do everything, in every tenant. |\n| Tenant admin or owner | A user listed in `tenantAdmins` or `tenantOwners`. Both have the same rights, in their own tenant only. |\n| Room owner | A user listed in `roomOwners` for a room. Rights over that room only. |\n| Other user of the tenant | Any other signed-in user. |\n\nRights never reach into another tenant: entries of another tenant behave as if they did not exist (404), or are refused.\n\n## Requests\n\nEach service follows the same pattern:\n\n| Method | Request |\n| --- | --- |\n| find | `GET /<service>?<query>` |\n| get | `GET /<service>/<id>` |\n| create | `POST /<service>` with a JSON body |\n| patch | `PATCH /<service>/<id>` with the fields to change |\n| remove | `DELETE /<service>/<id>` |\n\n## Ids and times\n\nIds and times (`createdAt`, `updatedAt`) are 64-bit integers in the database and currently come back as JSON strings, for example `\"id\": \"11\"`. The schemas below say `integer`. Send numbers in request bodies; strings are refused there.\n\n## Queries\n\n`find` filters with query parameters, in the bracket syntax of the `qs` library:\n\n| Query | Meaning |\n| --- | --- |\n| `name=lobby` | equal |\n| `id[$in][]=1&id[$in][]=2` | one of |\n| `id[$nin][]=3` | none of |\n| `id[$gt]=100` | greater than (also `$gte`, `$lt`, `$lte`) |\n| `name[$ne]=test` | not equal |\n| `$sort[name]=1` | sort ascending (`-1`: descending) |\n| `$select[]=id&$select[]=name` | return only these fields |\n| `$limit=50&$skip=50` | page size and offset (default and maximum page size depend on the server configuration: 100 and 1000 in edumeet-docker) |\n\nOnly the fields listed for a service can be filtered on.\n\n## Errors\n\nErrors come back as JSON with an HTTP status: `400` for a body or query that does not match the schema, `401` without a valid token, `403` when the caller may not do this, `404` for an entry that does not exist or that the caller may not see.\n\nA `500` is a fault on the server, not a refusal.\n\n## WebSocket and the typed client\n\nThe same services and methods are also available over socket.io, with the same rules. TypeScript programs can use the typed Feathers client built from this repository (`npm run bundle:client`), which knows every service and its types.\n\n## Real-time events\n\nEvery service sends `created`, `updated`, `patched` and `removed` over socket.io when one of its entries changes, with the entry as the service returns it.\n\n- **Who receives them:** only socket.io connections that signed in as a user with the `super-admin` role (see `src/channels.ts`). Other connections, and every REST client, get no events. The room server signs in this way and follows rooms, owners, roles and defaults through these events.\n- **No replay:** events sent while a connection was down are not sent again. After a reconnect, a client has to read the current state itself (the room server compares its live rooms with the management server).\n- **Cascades send nothing:** entries the database deletes by cascade, for example the rows of a deleted user, send no `removed` event of their own.\n"
+		"description": "The management server keeps eduMEET's tenants, users, rooms, roles and meetings. The admin UI and the room servers use this API, and so can your own tools.\n\nThis reference lists each service with its fields, the requests it accepts and **who may call it**. The rules about who may call a method are in the \"Access\" table of each operation.\n\n> Work in progress: only some services are documented so far.\n\n## Signing in\n\nEvery request needs an access token, sent as `Authorization: Bearer <accessToken>`. The only exception is looking up the tenant of a host name (`tenantFQDNs`), which works before anyone signs in; such methods have a row \"Without sign-in\" in their access table.\n\nAccounts with a password get a token like this:\n\n```sh\ncurl -X POST https://edumeet.example.com/mgmt/authentication \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"strategy\": \"local\", \"email\": \"admin@example.com\", \"password\": \"…\"}'\n```\n\nThe response holds `accessToken` (a JWT, valid for one day by default) and the signed-in `user`. Users of a tenant with its own identity provider sign in through it in the browser instead. `POST /token-refresh` with a valid token returns a new one, up to the session's maximum age.\n\n## Who may do what\n\nFour kinds of caller are told apart:\n\n| Caller | Who |\n| --- | --- |\n| Super admin | A user with the role `super-admin`, or the room servers' account (`edumeet-server`). May do everything, in every tenant. |\n| Tenant admin or owner | A user listed in `tenantAdmins` or `tenantOwners`. Both have the same rights, in their own tenant only. |\n| Room owner | A user listed in `roomOwners` for a room. Rights over that room only. |\n| Other user of the tenant | Any other signed-in user. |\n\nRights never reach into another tenant: entries of another tenant behave as if they did not exist (404), or are refused.\n\n## Requests\n\nEach service follows the same pattern:\n\n| Method | Request |\n| --- | --- |\n| find | `GET /<service>?<query>` |\n| get | `GET /<service>/<id>` |\n| create | `POST /<service>` with a JSON body |\n| patch | `PATCH /<service>/<id>` with the fields to change |\n| remove | `DELETE /<service>/<id>` |\n\n## Ids and times\n\nIds and times (`createdAt`, `updatedAt`) are 64-bit integers in the database and currently come back as JSON strings, for example `\"id\": \"11\"`. The schemas below say `integer`. Send numbers in request bodies; strings are refused there.\n\n## Queries\n\n`find` filters with query parameters, in the bracket syntax of the `qs` library:\n\n| Query | Meaning |\n| --- | --- |\n| `name=lobby` | equal |\n| `id[$in][]=1&id[$in][]=2` | one of |\n| `id[$nin][]=3` | none of |\n| `id[$gt]=100` | greater than (also `$gte`, `$lt`, `$lte`) |\n| `name[$ne]=test` | not equal |\n| `$sort[name]=1` | sort ascending (`-1`: descending) |\n| `$select[]=id&$select[]=name` | return only these fields |\n| `$limit=50&$skip=50` | page size and offset (default and maximum page size depend on the server configuration: 100 and 1000 in edumeet-docker) |\n\nOnly the fields listed for a service can be filtered on.\n\n## Errors\n\nErrors come back as JSON with an HTTP status: `400` for a body or query that does not match the schema, `401` without a valid token, `403` when the caller may not do this, `404` for an entry that does not exist or that the caller may not see.\n\nA `500` is a fault on the server, not a refusal.\n\n## WebSocket and the typed client\n\nThe same services and methods are also available over socket.io, with the same rules. TypeScript programs can use the typed Feathers client built from this repository (`npm run bundle:client`), which knows every service and its types.\n\n## Real-time events\n\nEvery service sends `created`, `updated`, `patched` and `removed` over socket.io when one of its entries changes, with the entry as the service returns it.\n\n- **Who receives them:** only socket.io connections that signed in as a user with the `super-admin` role (see `src/channels.ts`). Other connections, and every REST client, get no events. The room server signs in this way and follows rooms, owners, roles and defaults through these events.\n- **No replay:** events sent while a connection was down are not sent again. After a reconnect, a client has to read the current state itself (the room server compares its live rooms with the management server).\n- **Cascades send nothing:** entries the database deletes by cascade, for example the rows of a deleted user, send no `removed` event of their own.\n"
 	},
 	"servers": [
 		{
@@ -23,6 +23,18 @@
 	],
 	"tags": [
 		{
+			"name": "Tenants",
+			"description": "An organisation on the installation. Rooms, users, roles, groups, meetings and all settings belong to one tenant,\nand a tenant's admins and owners manage only their own. Which tenant a visitor gets is decided by the host name\nthey open (`tenantFQDNs`).\n\nOnly super admins create and remove tenants. Every signed-in user can read their own tenant; a user without a tenant reads none."
+		},
+		{
+			"name": "Tenant host names",
+			"description": "The host names of a tenant. The host name a visitor opens decides their tenant: which sign-in they get, which\nrooms the room names refer to, and the address in the tenant's invitation links.\n\nThe client, the room server and the stats dashboard look up the tenant of a host name before anyone signs in, so\nthat one request works without an access token. Listing host names needs one.\n\nNothing proves that a tenant owns a host name, so only super admins add one or change it; tenant admins can change the description and remove their own."
+		},
+		{
+			"name": "Tenant defaults",
+			"description": "A tenant's room limits, and the settings for its rooms that have no room entry (ad-hoc rooms, opened by\nanyone who goes to an unused room name). Some settings also fill in for rooms that do not set their own:\nthe default role, logo and background. A tenant has at most one entry; without one, the room server's own\nsettings apply.\n\nA super admin can lock a setting with its `…Lock` field. The tenant's admins then cannot change it, and\n`endToEndEncryptionLock` also makes `endToEndEncryption` apply to every room of the tenant.\n\nEvery signed-in user can read their tenant's entry, so the client can show what a new room will get."
+		},
+		{
 			"name": "Rooms",
 			"description": "A managed room: its name, which settings the room server applies, and who may manage it.\n\nA room belongs to one tenant. Its owners (`roomOwners`) and the tenant's admins manage it.\nOptional settings that are not set are left out of responses rather than sent as `null`."
 		},
@@ -32,6 +44,1648 @@
 		}
 	],
 	"paths": {
+		"/tenants": {
+			"get": {
+				"tags": [
+					"Tenants"
+				],
+				"operationId": "tenants.find",
+				"summary": "List tenants",
+				"x-feathers-method": "find",
+				"x-access": {
+					"superAdmin": "All tenants.",
+					"tenantAdmin": "Their own tenant.",
+					"roomOwner": "Their own tenant.",
+					"user": "Their own tenant."
+				},
+				"description": "For everyone but super admins the list holds only their own tenant, whatever the query asks for.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | All tenants. |\n| Tenant admin or owner | Their own tenant. |\n| Room owner | Their own tenant. |\n| Other user of the tenant | Their own tenant. |",
+				"parameters": [
+					{
+						"name": "$limit",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"minimum": 0,
+							"type": "number"
+						},
+						"description": "Page size. Default and maximum depend on the server configuration."
+					},
+					{
+						"name": "$skip",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"minimum": 0,
+							"type": "number"
+						},
+						"description": "Number of entries to skip."
+					},
+					{
+						"name": "$sort",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"additionalProperties": false,
+							"type": "object",
+							"properties": {
+								"id": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								},
+								"name": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								}
+							}
+						},
+						"description": "Sort order: `$sort[field]=1` ascending, `-1` descending.",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "$select",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "array",
+							"maxItems": 2,
+							"items": {
+								"type": "string",
+								"enum": [
+									"id",
+									"name"
+								]
+							}
+						},
+						"description": "Return only these fields: `$select[]=id&$select[]=name`.",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "id",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"description": "Tenant id, assigned by the server. Rooms, users and every other setting of a tenant refer to it as `tenantId`.",
+									"type": "integer"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"description": "Tenant id, assigned by the server. Rooms, users and every other setting of a tenant refer to it as `tenantId`.",
+											"type": "integer"
+										},
+										"$gte": {
+											"description": "Tenant id, assigned by the server. Rooms, users and every other setting of a tenant refer to it as `tenantId`.",
+											"type": "integer"
+										},
+										"$lt": {
+											"description": "Tenant id, assigned by the server. Rooms, users and every other setting of a tenant refer to it as `tenantId`.",
+											"type": "integer"
+										},
+										"$lte": {
+											"description": "Tenant id, assigned by the server. Rooms, users and every other setting of a tenant refer to it as `tenantId`.",
+											"type": "integer"
+										},
+										"$ne": {
+											"description": "Tenant id, assigned by the server. Rooms, users and every other setting of a tenant refer to it as `tenantId`.",
+											"type": "integer"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"description": "Tenant id, assigned by the server. Rooms, users and every other setting of a tenant refer to it as `tenantId`.",
+												"type": "integer"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"description": "Tenant id, assigned by the server. Rooms, users and every other setting of a tenant refer to it as `tenantId`.",
+												"type": "integer"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "name",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"description": "Name of the tenant, shown in the admin UI. Need not be unique.",
+									"type": "string"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"description": "Name of the tenant, shown in the admin UI. Need not be unique.",
+											"type": "string"
+										},
+										"$gte": {
+											"description": "Name of the tenant, shown in the admin UI. Need not be unique.",
+											"type": "string"
+										},
+										"$lt": {
+											"description": "Name of the tenant, shown in the admin UI. Need not be unique.",
+											"type": "string"
+										},
+										"$lte": {
+											"description": "Name of the tenant, shown in the admin UI. Need not be unique.",
+											"type": "string"
+										},
+										"$ne": {
+											"description": "Name of the tenant, shown in the admin UI. Need not be unique.",
+											"type": "string"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"description": "Name of the tenant, shown in the admin UI. Need not be unique.",
+												"type": "string"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"description": "Name of the tenant, shown in the admin UI. Need not be unique.",
+												"type": "string"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "One page of entries.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"description": "One page of results. `$limit` and `$skip` choose the page.",
+									"properties": {
+										"total": {
+											"type": "integer",
+											"description": "Number of all matching entries."
+										},
+										"limit": {
+											"type": "integer"
+										},
+										"skip": {
+											"type": "integer"
+										},
+										"data": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/Tenant"
+											}
+										}
+									},
+									"required": [
+										"total",
+										"limit",
+										"skip",
+										"data"
+									]
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"Tenants"
+				],
+				"operationId": "tenants.create",
+				"summary": "Create a tenant",
+				"x-feathers-method": "create",
+				"x-access": {
+					"superAdmin": "Yes.",
+					"tenantAdmin": "None.",
+					"roomOwner": "None.",
+					"user": "None."
+				},
+				"description": "The new tenant has no host name, sign-in or defaults yet; add them with `tenantFQDNs`, `tenantOAuths` and `defaults`.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Yes. |\n| Tenant admin or owner | None. |\n| Room owner | None. |\n| Other user of the tenant | None. |",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/TenantData"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "The new entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Tenant"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "The body does not match the schema.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The caller is not a super admin.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/tenants/{id}": {
+			"get": {
+				"tags": [
+					"Tenants"
+				],
+				"operationId": "tenants.get",
+				"summary": "Get a tenant",
+				"x-feathers-method": "get",
+				"x-access": {
+					"superAdmin": "Any tenant.",
+					"tenantAdmin": "Their own tenant.",
+					"roomOwner": "Their own tenant.",
+					"user": "Their own tenant."
+				},
+				"description": "**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Any tenant. |\n| Tenant admin or owner | Their own tenant. |\n| Room owner | Their own tenant. |\n| Other user of the tenant | Their own tenant. |",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Tenant"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No such tenant, or not the caller's own.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"patch": {
+				"tags": [
+					"Tenants"
+				],
+				"operationId": "tenants.patch",
+				"summary": "Change a tenant",
+				"x-feathers-method": "patch",
+				"x-access": {
+					"superAdmin": "Any field of any tenant.",
+					"tenantAdmin": "Any field of their own tenant.",
+					"roomOwner": "None.",
+					"user": "None."
+				},
+				"description": "Changes the fields that are sent.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Any field of any tenant. |\n| Tenant admin or owner | Any field of their own tenant. |\n| Room owner | None. |\n| Other user of the tenant | None. |",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/TenantPatch"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The changed entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Tenant"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "The body does not match the schema.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The caller is not a tenant admin or owner (\"Not a tenant admin\"), or names another tenant (\"You can only modify your own tenant.\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No such tenant.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"Tenants"
+				],
+				"operationId": "tenants.remove",
+				"summary": "Remove a tenant",
+				"x-feathers-method": "remove",
+				"x-access": {
+					"superAdmin": "Any tenant.",
+					"tenantAdmin": "None.",
+					"roomOwner": "None.",
+					"user": "None."
+				},
+				"description": "Removes the tenant and, in the same step, everything that belongs to it: its users (super admins who belong to\nit too), rooms, roles, groups, meetings, defaults, rules, host names, sign-in, invitation mail settings,\nbot credentials, admins and owners. This cannot be undone.\n\nIt is refused while something in another tenant still refers to one of its users: a room they created there, or a meeting they organise or are invited to.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Any tenant. |\n| Tenant admin or owner | None. |\n| Room owner | None. |\n| Other user of the tenant | None. |",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The deleted entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Tenant"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Something in another tenant still refers to one of the tenant's users. Nothing is removed.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The caller is not a super admin.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No such tenant.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/tenantFQDNs": {
+			"get": {
+				"tags": [
+					"Tenant host names"
+				],
+				"operationId": "tenantFQDNs.find",
+				"summary": "Look up or list host names",
+				"x-feathers-method": "find",
+				"x-access": {
+					"anonymous": "A lookup of one host name: `fqdn=<host name>`, optionally with `$limit`, and nothing else. The answer holds at most one entry, with `id`, `fqdn` and `tenantId` only.",
+					"superAdmin": "All entries, and the lookup.",
+					"tenantAdmin": "Their tenant's entries, and the lookup of any host name.",
+					"roomOwner": "Their tenant's entries, and the lookup of any host name.",
+					"user": "Their tenant's entries, and the lookup of any host name."
+				},
+				"security": [
+					{},
+					{
+						"bearerAuth": []
+					}
+				],
+				"description": "With `fqdn=<host name>` and no other filter, finds the tenant of that host name, for every caller alike;\nany `$limit` counts as 1. Every other query needs an access token and lists only the caller's own tenant's\nhost names, except for super admins.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Without sign-in | A lookup of one host name: `fqdn=<host name>`, optionally with `$limit`, and nothing else. The answer holds at most one entry, with `id`, `fqdn` and `tenantId` only. |\n| Super admin | All entries, and the lookup. |\n| Tenant admin or owner | Their tenant's entries, and the lookup of any host name. |\n| Room owner | Their tenant's entries, and the lookup of any host name. |\n| Other user of the tenant | Their tenant's entries, and the lookup of any host name. |",
+				"parameters": [
+					{
+						"name": "$limit",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"minimum": 0,
+							"type": "number"
+						},
+						"description": "Page size. Default and maximum depend on the server configuration."
+					},
+					{
+						"name": "$skip",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"minimum": 0,
+							"type": "number"
+						},
+						"description": "Number of entries to skip."
+					},
+					{
+						"name": "$sort",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"additionalProperties": false,
+							"type": "object",
+							"properties": {
+								"id": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								},
+								"fqdn": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								},
+								"tenantId": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								}
+							}
+						},
+						"description": "Sort order: `$sort[field]=1` ascending, `-1` descending.",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "$select",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "array",
+							"maxItems": 3,
+							"items": {
+								"type": "string",
+								"enum": [
+									"id",
+									"fqdn",
+									"tenantId"
+								]
+							}
+						},
+						"description": "Return only these fields: `$select[]=id&$select[]=name`.",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "id",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"description": "Id of the entry, assigned by the server.",
+									"type": "integer"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"description": "Id of the entry, assigned by the server.",
+											"type": "integer"
+										},
+										"$gte": {
+											"description": "Id of the entry, assigned by the server.",
+											"type": "integer"
+										},
+										"$lt": {
+											"description": "Id of the entry, assigned by the server.",
+											"type": "integer"
+										},
+										"$lte": {
+											"description": "Id of the entry, assigned by the server.",
+											"type": "integer"
+										},
+										"$ne": {
+											"description": "Id of the entry, assigned by the server.",
+											"type": "integer"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"description": "Id of the entry, assigned by the server.",
+												"type": "integer"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"description": "Id of the entry, assigned by the server.",
+												"type": "integer"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "fqdn",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"description": "Host name, as the browser sends it, without a trailing dot (`meet.example.edu`). Unique across all tenants.",
+									"type": "string"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"description": "Host name, as the browser sends it, without a trailing dot (`meet.example.edu`). Unique across all tenants.",
+											"type": "string"
+										},
+										"$gte": {
+											"description": "Host name, as the browser sends it, without a trailing dot (`meet.example.edu`). Unique across all tenants.",
+											"type": "string"
+										},
+										"$lt": {
+											"description": "Host name, as the browser sends it, without a trailing dot (`meet.example.edu`). Unique across all tenants.",
+											"type": "string"
+										},
+										"$lte": {
+											"description": "Host name, as the browser sends it, without a trailing dot (`meet.example.edu`). Unique across all tenants.",
+											"type": "string"
+										},
+										"$ne": {
+											"description": "Host name, as the browser sends it, without a trailing dot (`meet.example.edu`). Unique across all tenants.",
+											"type": "string"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"description": "Host name, as the browser sends it, without a trailing dot (`meet.example.edu`). Unique across all tenants.",
+												"type": "string"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"description": "Host name, as the browser sends it, without a trailing dot (`meet.example.edu`). Unique across all tenants.",
+												"type": "string"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "tenantId",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"description": "The tenant that visitors of this host name get.",
+									"type": "integer"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"description": "The tenant that visitors of this host name get.",
+											"type": "integer"
+										},
+										"$gte": {
+											"description": "The tenant that visitors of this host name get.",
+											"type": "integer"
+										},
+										"$lt": {
+											"description": "The tenant that visitors of this host name get.",
+											"type": "integer"
+										},
+										"$lte": {
+											"description": "The tenant that visitors of this host name get.",
+											"type": "integer"
+										},
+										"$ne": {
+											"description": "The tenant that visitors of this host name get.",
+											"type": "integer"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"description": "The tenant that visitors of this host name get.",
+												"type": "integer"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"description": "The tenant that visitors of this host name get.",
+												"type": "integer"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "One page of entries.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"description": "One page of results. `$limit` and `$skip` choose the page.",
+									"properties": {
+										"total": {
+											"type": "integer",
+											"description": "Number of all matching entries."
+										},
+										"limit": {
+											"type": "integer"
+										},
+										"skip": {
+											"type": "integer"
+										},
+										"data": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/TenantFqdn"
+											}
+										}
+									},
+									"required": [
+										"total",
+										"limit",
+										"skip",
+										"data"
+									]
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token, and the query is not a lookup of one host name.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"Tenant host names"
+				],
+				"operationId": "tenantFQDNs.create",
+				"summary": "Add a host name to a tenant",
+				"x-feathers-method": "create",
+				"x-access": {
+					"superAdmin": "For any tenant.",
+					"tenantAdmin": "None.",
+					"roomOwner": "None.",
+					"user": "None."
+				},
+				"description": "The host name must also point to the installation in DNS, and its certificate must cover it.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | For any tenant. |\n| Tenant admin or owner | None. |\n| Room owner | None. |\n| Other user of the tenant | None. |",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/TenantFqdnData"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "The new entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TenantFqdn"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "The body does not match the schema, or the host name already belongs to a tenant.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The caller is not a super admin (\"Only a super admin can add a host name to a tenant\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/tenantFQDNs/{id}": {
+			"get": {
+				"tags": [
+					"Tenant host names"
+				],
+				"operationId": "tenantFQDNs.get",
+				"summary": "Get a host name",
+				"x-feathers-method": "get",
+				"x-access": {
+					"superAdmin": "Any entry.",
+					"tenantAdmin": "Their tenant's entries.",
+					"roomOwner": "Their tenant's entries.",
+					"user": "Their tenant's entries."
+				},
+				"description": "**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Any entry. |\n| Tenant admin or owner | Their tenant's entries. |\n| Room owner | Their tenant's entries. |\n| Other user of the tenant | Their tenant's entries. |",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TenantFqdn"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No such entry, or one of another tenant.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"patch": {
+				"tags": [
+					"Tenant host names"
+				],
+				"operationId": "tenantFQDNs.patch",
+				"summary": "Change a host name",
+				"x-feathers-method": "patch",
+				"x-access": {
+					"superAdmin": "Any field of any entry, also moving it to another tenant.",
+					"tenantAdmin": "The description of their tenant's entries; not the host name.",
+					"roomOwner": "None.",
+					"user": "None."
+				},
+				"description": "Changes the fields that are sent. For a tenant admin, a `tenantId` in the body is ignored.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Any field of any entry, also moving it to another tenant. |\n| Tenant admin or owner | The description of their tenant's entries; not the host name. |\n| Room owner | None. |\n| Other user of the tenant | None. |",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/TenantFqdnPatch"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The changed entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TenantFqdn"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "The body does not match the schema, or a tenant admin sent `fqdn` (\"Field fqdn may not be patched.\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The caller is not a tenant admin or owner (\"Not a tenant admin\"), or the entry belongs to another tenant (\"You are not in the same tenant\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No such entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"Tenant host names"
+				],
+				"operationId": "tenantFQDNs.remove",
+				"summary": "Remove a host name",
+				"x-feathers-method": "remove",
+				"x-access": {
+					"superAdmin": "Any entry.",
+					"tenantAdmin": "Their tenant's entries.",
+					"roomOwner": "None.",
+					"user": "None."
+				},
+				"description": "Visitors of the host name no longer reach the tenant.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Any entry. |\n| Tenant admin or owner | Their tenant's entries. |\n| Room owner | None. |\n| Other user of the tenant | None. |",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The deleted entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TenantFqdn"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The caller is not a tenant admin or owner (\"Not a tenant admin\"), or the entry belongs to another tenant (\"You are not in the same tenant\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No such entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/defaults": {
+			"get": {
+				"tags": [
+					"Tenant defaults"
+				],
+				"operationId": "defaults.find",
+				"summary": "List tenant defaults",
+				"x-feathers-method": "find",
+				"x-access": {
+					"superAdmin": "The entries of all tenants.",
+					"tenantAdmin": "Their tenant's entry.",
+					"roomOwner": "Their tenant's entry.",
+					"user": "Their tenant's entry."
+				},
+				"description": "For everyone but super admins the list holds at most their own tenant's entry, whatever the query asks for.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | The entries of all tenants. |\n| Tenant admin or owner | Their tenant's entry. |\n| Room owner | Their tenant's entry. |\n| Other user of the tenant | Their tenant's entry. |",
+				"parameters": [
+					{
+						"name": "$limit",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"minimum": 0,
+							"type": "number"
+						},
+						"description": "Page size. Default and maximum depend on the server configuration."
+					},
+					{
+						"name": "$skip",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"minimum": 0,
+							"type": "number"
+						},
+						"description": "Number of entries to skip."
+					},
+					{
+						"name": "$sort",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"additionalProperties": false,
+							"type": "object",
+							"properties": {
+								"id": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								},
+								"tenantId": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								}
+							}
+						},
+						"description": "Sort order: `$sort[field]=1` ascending, `-1` descending.",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "$select",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "array",
+							"maxItems": 2,
+							"items": {
+								"type": "string",
+								"enum": [
+									"id",
+									"tenantId"
+								]
+							}
+						},
+						"description": "Return only these fields: `$select[]=id&$select[]=name`.",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "id",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"description": "Id of the entry, assigned by the server.",
+									"type": "integer"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"description": "Id of the entry, assigned by the server.",
+											"type": "integer"
+										},
+										"$gte": {
+											"description": "Id of the entry, assigned by the server.",
+											"type": "integer"
+										},
+										"$lt": {
+											"description": "Id of the entry, assigned by the server.",
+											"type": "integer"
+										},
+										"$lte": {
+											"description": "Id of the entry, assigned by the server.",
+											"type": "integer"
+										},
+										"$ne": {
+											"description": "Id of the entry, assigned by the server.",
+											"type": "integer"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"description": "Id of the entry, assigned by the server.",
+												"type": "integer"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"description": "Id of the entry, assigned by the server.",
+												"type": "integer"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "tenantId",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"description": "The tenant. A tenant has at most one entry.",
+									"type": "integer"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"description": "The tenant. A tenant has at most one entry.",
+											"type": "integer"
+										},
+										"$gte": {
+											"description": "The tenant. A tenant has at most one entry.",
+											"type": "integer"
+										},
+										"$lt": {
+											"description": "The tenant. A tenant has at most one entry.",
+											"type": "integer"
+										},
+										"$lte": {
+											"description": "The tenant. A tenant has at most one entry.",
+											"type": "integer"
+										},
+										"$ne": {
+											"description": "The tenant. A tenant has at most one entry.",
+											"type": "integer"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"description": "The tenant. A tenant has at most one entry.",
+												"type": "integer"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"description": "The tenant. A tenant has at most one entry.",
+												"type": "integer"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "One page of entries.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"description": "One page of results. `$limit` and `$skip` choose the page.",
+									"properties": {
+										"total": {
+											"type": "integer",
+											"description": "Number of all matching entries."
+										},
+										"limit": {
+											"type": "integer"
+										},
+										"skip": {
+											"type": "integer"
+										},
+										"data": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/Defaults"
+											}
+										}
+									},
+									"required": [
+										"total",
+										"limit",
+										"skip",
+										"data"
+									]
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"Tenant defaults"
+				],
+				"operationId": "defaults.create",
+				"summary": "Create a tenant's defaults",
+				"x-feathers-method": "create",
+				"x-access": {
+					"superAdmin": "For any tenant.",
+					"tenantAdmin": "For their own tenant; a `tenantId` in the body is replaced with it.",
+					"roomOwner": "None.",
+					"user": "None."
+				},
+				"description": "Creates an empty entry; set the values with a patch afterwards. The body holds only `tenantId`.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | For any tenant. |\n| Tenant admin or owner | For their own tenant; a `tenantId` in the body is replaced with it. |\n| Room owner | None. |\n| Other user of the tenant | None. |",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/DefaultsData"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "The new entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Defaults"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "The body holds more than `tenantId`, the tenant already has an entry, or there is no such tenant.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The caller is not a tenant admin or owner (\"Not a tenant admin\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/defaults/{id}": {
+			"get": {
+				"tags": [
+					"Tenant defaults"
+				],
+				"operationId": "defaults.get",
+				"summary": "Get a tenant's defaults",
+				"x-feathers-method": "get",
+				"x-access": {
+					"superAdmin": "Any entry.",
+					"tenantAdmin": "Their tenant's entry.",
+					"roomOwner": "Their tenant's entry.",
+					"user": "Their tenant's entry."
+				},
+				"description": "**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Any entry. |\n| Tenant admin or owner | Their tenant's entry. |\n| Room owner | Their tenant's entry. |\n| Other user of the tenant | Their tenant's entry. |",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Defaults"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No such entry, or one of another tenant.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"patch": {
+				"tags": [
+					"Tenant defaults"
+				],
+				"operationId": "defaults.patch",
+				"summary": "Change a tenant's defaults",
+				"x-feathers-method": "patch",
+				"x-access": {
+					"superAdmin": "Any field of any tenant's entry.",
+					"tenantAdmin": "Their tenant's entry, except the fields above. The default role must be one of their tenant's roles.",
+					"roomOwner": "None.",
+					"user": "None."
+				},
+				"description": "Changes the fields that are sent. Do not send `id`, `tenantId` or `defaultRole`: `defaultRole` is read only,\nset `defaultRoleId` instead.\n\nFor a tenant admin some fields are kept as they are, without an error (the admin UI sends the whole entry back):\n`numberLimit`, every `…Lock` field, every setting whose lock is set, and `managerManagedRoomNumberLimit` once\nit has a value.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Any field of any tenant's entry. |\n| Tenant admin or owner | Their tenant's entry, except the fields above. The default role must be one of their tenant's roles. |\n| Room owner | None. |\n| Other user of the tenant | None. |",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/DefaultsPatch"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The changed entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Defaults"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "The body does not match the schema.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The caller is not a tenant admin or owner (\"Not a tenant admin\"), the entry belongs to another tenant (\"You are not in the same tenant\"), or the default role is not one of the tenant's roles.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No such entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"Tenant defaults"
+				],
+				"operationId": "defaults.remove",
+				"summary": "Remove a tenant's defaults",
+				"x-feathers-method": "remove",
+				"x-access": {
+					"superAdmin": "Any entry.",
+					"tenantAdmin": "None.",
+					"roomOwner": "None.",
+					"user": "None."
+				},
+				"description": "Without an entry the tenant's rooms get the room server's own settings, and its room limits no longer apply.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Any entry. |\n| Tenant admin or owner | None. |\n| Room owner | None. |\n| Other user of the tenant | None. |",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The deleted entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Defaults"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The caller is not a super admin (\"This action is only allowed for administrators\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No such entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/rooms": {
 			"get": {
 				"tags": [
@@ -1290,6 +2944,569 @@
 				"required": [
 					"message"
 				]
+			},
+			"Tenant": {
+				"additionalProperties": false,
+				"type": "object",
+				"properties": {
+					"id": {
+						"description": "Tenant id, assigned by the server. Rooms, users and every other setting of a tenant refer to it as `tenantId`.",
+						"type": "integer"
+					},
+					"name": {
+						"description": "Name of the tenant, shown in the admin UI. Need not be unique.",
+						"type": "string"
+					},
+					"description": {
+						"description": "Free-text description.",
+						"type": "string"
+					},
+					"hideUserDetails": {
+						"description": "Whether the tenant's users who are not admins see another user's name and e-mail address only after looking that user up by exact address. `false`: they see those of all users of the tenant. A new tenant starts with `true`.",
+						"type": "boolean"
+					},
+					"allowedMediaNodeRegions": {
+						"description": "The media node regions the tenant's rooms may use. Empty or not set: the room server's own setting, by default any region.",
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"botPolicy": {
+						"description": "Who may join the tenant's rooms as a headless bot: nobody (`disabled`), only bots with a token from the tenant (`tokenOnly`), or any bot (`all`).",
+						"anyOf": [
+							{
+								"const": "disabled",
+								"type": "string"
+							},
+							{
+								"const": "tokenOnly",
+								"type": "string"
+							},
+							{
+								"const": "all",
+								"type": "string"
+							}
+						]
+					},
+					"locale": {
+						"description": "Language of the mail the tenant sends and the default for new meeting invitations, as the code of a translation file (`nb`, `de`, `pt-br`). `null` or not set: English.",
+						"anyOf": [
+							{
+								"minLength": 2,
+								"maxLength": 8,
+								"pattern": "^[a-z]{2,3}(-[a-z]{2})?$",
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"maxBotJobsPerRoom": {
+						"description": "How many bot jobs one room, breakout rooms included, may run at the same time. The room server's own value is the most a tenant gets; `null` or not set means that value.",
+						"anyOf": [
+							{
+								"minimum": 1,
+								"maximum": 100,
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"required": [
+					"id",
+					"name"
+				]
+			},
+			"TenantData": {
+				"additionalProperties": false,
+				"type": "object",
+				"properties": {
+					"name": {
+						"description": "Name of the tenant, shown in the admin UI. Need not be unique.",
+						"type": "string"
+					},
+					"description": {
+						"description": "Free-text description.",
+						"type": "string"
+					},
+					"hideUserDetails": {
+						"description": "Whether the tenant's users who are not admins see another user's name and e-mail address only after looking that user up by exact address. `false`: they see those of all users of the tenant. A new tenant starts with `true`.",
+						"type": "boolean"
+					},
+					"allowedMediaNodeRegions": {
+						"description": "The media node regions the tenant's rooms may use. Empty or not set: the room server's own setting, by default any region.",
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"botPolicy": {
+						"description": "Who may join the tenant's rooms as a headless bot: nobody (`disabled`), only bots with a token from the tenant (`tokenOnly`), or any bot (`all`).",
+						"anyOf": [
+							{
+								"const": "disabled",
+								"type": "string"
+							},
+							{
+								"const": "tokenOnly",
+								"type": "string"
+							},
+							{
+								"const": "all",
+								"type": "string"
+							}
+						]
+					},
+					"locale": {
+						"description": "Language of the mail the tenant sends and the default for new meeting invitations, as the code of a translation file (`nb`, `de`, `pt-br`). `null` or not set: English.",
+						"anyOf": [
+							{
+								"minLength": 2,
+								"maxLength": 8,
+								"pattern": "^[a-z]{2,3}(-[a-z]{2})?$",
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"maxBotJobsPerRoom": {
+						"description": "How many bot jobs one room, breakout rooms included, may run at the same time. The room server's own value is the most a tenant gets; `null` or not set means that value.",
+						"anyOf": [
+							{
+								"minimum": 1,
+								"maximum": 100,
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"required": [
+					"name"
+				]
+			},
+			"TenantPatch": {
+				"additionalProperties": false,
+				"type": "object",
+				"properties": {
+					"name": {
+						"description": "Name of the tenant, shown in the admin UI. Need not be unique.",
+						"type": "string"
+					},
+					"description": {
+						"description": "Free-text description.",
+						"type": "string"
+					},
+					"hideUserDetails": {
+						"description": "Whether the tenant's users who are not admins see another user's name and e-mail address only after looking that user up by exact address. `false`: they see those of all users of the tenant. A new tenant starts with `true`.",
+						"type": "boolean"
+					},
+					"allowedMediaNodeRegions": {
+						"description": "The media node regions the tenant's rooms may use. Empty or not set: the room server's own setting, by default any region.",
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"botPolicy": {
+						"description": "Who may join the tenant's rooms as a headless bot: nobody (`disabled`), only bots with a token from the tenant (`tokenOnly`), or any bot (`all`).",
+						"anyOf": [
+							{
+								"const": "disabled",
+								"type": "string"
+							},
+							{
+								"const": "tokenOnly",
+								"type": "string"
+							},
+							{
+								"const": "all",
+								"type": "string"
+							}
+						]
+					},
+					"locale": {
+						"description": "Language of the mail the tenant sends and the default for new meeting invitations, as the code of a translation file (`nb`, `de`, `pt-br`). `null` or not set: English.",
+						"anyOf": [
+							{
+								"minLength": 2,
+								"maxLength": 8,
+								"pattern": "^[a-z]{2,3}(-[a-z]{2})?$",
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"maxBotJobsPerRoom": {
+						"description": "How many bot jobs one room, breakout rooms included, may run at the same time. The room server's own value is the most a tenant gets; `null` or not set means that value.",
+						"anyOf": [
+							{
+								"minimum": 1,
+								"maximum": 100,
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				}
+			},
+			"TenantFqdn": {
+				"additionalProperties": false,
+				"type": "object",
+				"properties": {
+					"id": {
+						"description": "Id of the entry, assigned by the server.",
+						"type": "integer"
+					},
+					"fqdn": {
+						"description": "Host name, as the browser sends it, without a trailing dot (`meet.example.edu`). Unique across all tenants.",
+						"type": "string"
+					},
+					"description": {
+						"description": "Free-text description.",
+						"type": "string"
+					},
+					"tenantId": {
+						"description": "The tenant that visitors of this host name get.",
+						"type": "integer"
+					}
+				},
+				"required": [
+					"id",
+					"fqdn",
+					"tenantId"
+				]
+			},
+			"TenantFqdnData": {
+				"additionalProperties": false,
+				"type": "object",
+				"properties": {
+					"fqdn": {
+						"description": "Host name, as the browser sends it, without a trailing dot (`meet.example.edu`). Unique across all tenants.",
+						"type": "string"
+					},
+					"description": {
+						"description": "Free-text description.",
+						"type": "string"
+					},
+					"tenantId": {
+						"description": "The tenant that visitors of this host name get.",
+						"type": "integer"
+					}
+				},
+				"required": [
+					"fqdn",
+					"tenantId"
+				]
+			},
+			"TenantFqdnPatch": {
+				"additionalProperties": false,
+				"type": "object",
+				"properties": {
+					"fqdn": {
+						"description": "Host name, as the browser sends it, without a trailing dot (`meet.example.edu`). Unique across all tenants.",
+						"type": "string"
+					},
+					"description": {
+						"description": "Free-text description.",
+						"type": "string"
+					},
+					"tenantId": {
+						"description": "The tenant that visitors of this host name get.",
+						"type": "integer"
+					}
+				}
+			},
+			"Defaults": {
+				"additionalProperties": false,
+				"type": "object",
+				"properties": {
+					"id": {
+						"description": "Id of the entry, assigned by the server.",
+						"type": "integer"
+					},
+					"tenantId": {
+						"description": "The tenant. A tenant has at most one entry.",
+						"type": "integer"
+					},
+					"numberLimit": {
+						"description": "The most rooms the tenant may have. Not set: no limit. Only a super admin sets it. How the three room limits apply: see creating a room.",
+						"type": "number"
+					},
+					"liveNumberLimit": {
+						"description": "Meant as the most rooms of the tenant open at the same time. Stored, but not applied by the room server.",
+						"type": "number"
+					},
+					"userManagedRoomNumberLimit": {
+						"description": "The most rooms one user who is not a tenant admin or owner may create. Not set: no limit.",
+						"type": "number"
+					},
+					"managerManagedRoomNumberLimit": {
+						"description": "The most rooms one tenant admin or owner may create. Not set: no limit. A tenant admin can set it only while it is not set; after that only a super admin changes it.",
+						"type": "number"
+					},
+					"disableUnmanaged": {
+						"description": "Closes rooms that have no room entry (ad-hoc rooms): they start locked, and no role lets anyone past the lock.",
+						"type": "boolean"
+					},
+					"disableUnmanagedLock": {
+						"description": "Set by a super admin: tenant admins cannot change `disableUnmanaged`.",
+						"type": "boolean"
+					},
+					"endToEndEncryption": {
+						"description": "End-to-end encryption for the tenant's ad-hoc rooms, and for rooms that do not set it themselves. Not set: the room server's own setting.",
+						"type": "boolean"
+					},
+					"endToEndEncryptionLock": {
+						"description": "Set by a super admin: tenant admins cannot change `endToEndEncryption`, and it applies to every room of the tenant, also those that set their own.",
+						"type": "boolean"
+					},
+					"lockedUnmanaged": {
+						"description": "Whether rooms that have no room entry (ad-hoc rooms) start locked, so that newcomers wait in the lobby. When the tenant has a defaults entry, not set counts as `false`.",
+						"type": "boolean"
+					},
+					"raiseHandEnabledUnmanaged": {
+						"description": "Whether raising a hand is on in rooms that have no room entry (ad-hoc rooms). When the tenant has a defaults entry, not set counts as `false`.",
+						"type": "boolean"
+					},
+					"localRecordingEnabledUnmanaged": {
+						"description": "Whether local recording is on in rooms that have no room entry (ad-hoc rooms). When the tenant has a defaults entry, not set counts as `false`.",
+						"type": "boolean"
+					},
+					"lockedLock": {
+						"description": "Set by a super admin: tenant admins cannot change `lockedUnmanaged`.",
+						"type": "boolean"
+					},
+					"raiseHandEnabledLock": {
+						"description": "Set by a super admin: tenant admins cannot change `raiseHandEnabledUnmanaged`.",
+						"type": "boolean"
+					},
+					"localRecordingEnabledLock": {
+						"description": "Set by a super admin: tenant admins cannot change `localRecordingEnabledUnmanaged`.",
+						"type": "boolean"
+					},
+					"chatEnabledUnmanaged": {
+						"description": "Whether chat is on in rooms that have no room entry (ad-hoc rooms). When the tenant has a defaults entry, not set counts as `false`.",
+						"type": "boolean"
+					},
+					"reactionsEnabledUnmanaged": {
+						"description": "Whether reactions are on in rooms that have no room entry (ad-hoc rooms). When the tenant has a defaults entry, not set counts as `false`.",
+						"type": "boolean"
+					},
+					"breakoutsEnabledUnmanaged": {
+						"description": "Whether breakout rooms are on in rooms that have no room entry (ad-hoc rooms). When the tenant has a defaults entry, not set counts as `false`.",
+						"type": "boolean"
+					},
+					"filesharingEnabledUnmanaged": {
+						"description": "Whether file sharing is on in rooms that have no room entry (ad-hoc rooms). When the tenant has a defaults entry, not set counts as `false`.",
+						"type": "boolean"
+					},
+					"chatEnabledLock": {
+						"description": "Set by a super admin: tenant admins cannot change `chatEnabledUnmanaged`.",
+						"type": "boolean"
+					},
+					"reactionsEnabledLock": {
+						"description": "Set by a super admin: tenant admins cannot change `reactionsEnabledUnmanaged`.",
+						"type": "boolean"
+					},
+					"breakoutsEnabledLock": {
+						"description": "Set by a super admin: tenant admins cannot change `breakoutsEnabledUnmanaged`.",
+						"type": "boolean"
+					},
+					"filesharingEnabledLock": {
+						"description": "Set by a super admin: tenant admins cannot change `filesharingEnabledUnmanaged`.",
+						"type": "boolean"
+					},
+					"tracker": {
+						"description": "WebTorrent tracker for file sharing in all the tenant's rooms. Not set: the room server's own setting.",
+						"type": "string"
+					},
+					"maxFileSize": {
+						"description": "Largest file that may be shared in the tenant's rooms, in megabytes. Not set: the room server's own setting.",
+						"type": "number"
+					},
+					"background": {
+						"maxLength": 255,
+						"pattern": "^(https?://[^\\s\"'()<>{};\\\\]+|/(?!/)[^\\s\"'()<>{};\\\\:]*|[A-Za-z0-9._~-][^\\s\"'()<>{};\\\\:]*)?$",
+						"description": "Background image for ad-hoc rooms and rooms that do not set one: an http(s) URL or a path on the eduMEET server.",
+						"type": "string"
+					},
+					"logo": {
+						"maxLength": 255,
+						"pattern": "^(https?://[^\\s\"'()<>{};\\\\]+|/(?!/)[^\\s\"'()<>{};\\\\:]*|[A-Za-z0-9._~-][^\\s\"'()<>{};\\\\:]*)?$",
+						"description": "Logo for ad-hoc rooms and rooms that do not set one: an http(s) URL or a path on the eduMEET server.",
+						"type": "string"
+					},
+					"defaultRoleId": {
+						"description": "The role everyone gets in ad-hoc rooms and in rooms that do not set a default role. Must be a role of the tenant.",
+						"type": "integer"
+					},
+					"defaultRole": {
+						"description": "The default role with its permissions, as `roles` returns it. Read only: set `defaultRoleId`.",
+						"$ref": "#/components/schemas/Role"
+					}
+				},
+				"required": [
+					"id",
+					"tenantId",
+					"defaultRole"
+				]
+			},
+			"DefaultsData": {
+				"additionalProperties": false,
+				"type": "object",
+				"properties": {
+					"tenantId": {
+						"description": "The tenant. A tenant has at most one entry.",
+						"type": "integer"
+					}
+				},
+				"required": [
+					"tenantId"
+				]
+			},
+			"DefaultsPatch": {
+				"additionalProperties": false,
+				"type": "object",
+				"properties": {
+					"id": {
+						"description": "Id of the entry, assigned by the server.",
+						"type": "integer"
+					},
+					"tenantId": {
+						"description": "The tenant. A tenant has at most one entry.",
+						"type": "integer"
+					},
+					"numberLimit": {
+						"description": "The most rooms the tenant may have. Not set: no limit. Only a super admin sets it. How the three room limits apply: see creating a room.",
+						"type": "number"
+					},
+					"liveNumberLimit": {
+						"description": "Meant as the most rooms of the tenant open at the same time. Stored, but not applied by the room server.",
+						"type": "number"
+					},
+					"userManagedRoomNumberLimit": {
+						"description": "The most rooms one user who is not a tenant admin or owner may create. Not set: no limit.",
+						"type": "number"
+					},
+					"managerManagedRoomNumberLimit": {
+						"description": "The most rooms one tenant admin or owner may create. Not set: no limit. A tenant admin can set it only while it is not set; after that only a super admin changes it.",
+						"type": "number"
+					},
+					"disableUnmanaged": {
+						"description": "Closes rooms that have no room entry (ad-hoc rooms): they start locked, and no role lets anyone past the lock.",
+						"type": "boolean"
+					},
+					"disableUnmanagedLock": {
+						"description": "Set by a super admin: tenant admins cannot change `disableUnmanaged`.",
+						"type": "boolean"
+					},
+					"endToEndEncryption": {
+						"description": "End-to-end encryption for the tenant's ad-hoc rooms, and for rooms that do not set it themselves. Not set: the room server's own setting.",
+						"type": "boolean"
+					},
+					"endToEndEncryptionLock": {
+						"description": "Set by a super admin: tenant admins cannot change `endToEndEncryption`, and it applies to every room of the tenant, also those that set their own.",
+						"type": "boolean"
+					},
+					"lockedUnmanaged": {
+						"description": "Whether rooms that have no room entry (ad-hoc rooms) start locked, so that newcomers wait in the lobby. When the tenant has a defaults entry, not set counts as `false`.",
+						"type": "boolean"
+					},
+					"raiseHandEnabledUnmanaged": {
+						"description": "Whether raising a hand is on in rooms that have no room entry (ad-hoc rooms). When the tenant has a defaults entry, not set counts as `false`.",
+						"type": "boolean"
+					},
+					"localRecordingEnabledUnmanaged": {
+						"description": "Whether local recording is on in rooms that have no room entry (ad-hoc rooms). When the tenant has a defaults entry, not set counts as `false`.",
+						"type": "boolean"
+					},
+					"lockedLock": {
+						"description": "Set by a super admin: tenant admins cannot change `lockedUnmanaged`.",
+						"type": "boolean"
+					},
+					"raiseHandEnabledLock": {
+						"description": "Set by a super admin: tenant admins cannot change `raiseHandEnabledUnmanaged`.",
+						"type": "boolean"
+					},
+					"localRecordingEnabledLock": {
+						"description": "Set by a super admin: tenant admins cannot change `localRecordingEnabledUnmanaged`.",
+						"type": "boolean"
+					},
+					"chatEnabledUnmanaged": {
+						"description": "Whether chat is on in rooms that have no room entry (ad-hoc rooms). When the tenant has a defaults entry, not set counts as `false`.",
+						"type": "boolean"
+					},
+					"reactionsEnabledUnmanaged": {
+						"description": "Whether reactions are on in rooms that have no room entry (ad-hoc rooms). When the tenant has a defaults entry, not set counts as `false`.",
+						"type": "boolean"
+					},
+					"breakoutsEnabledUnmanaged": {
+						"description": "Whether breakout rooms are on in rooms that have no room entry (ad-hoc rooms). When the tenant has a defaults entry, not set counts as `false`.",
+						"type": "boolean"
+					},
+					"filesharingEnabledUnmanaged": {
+						"description": "Whether file sharing is on in rooms that have no room entry (ad-hoc rooms). When the tenant has a defaults entry, not set counts as `false`.",
+						"type": "boolean"
+					},
+					"chatEnabledLock": {
+						"description": "Set by a super admin: tenant admins cannot change `chatEnabledUnmanaged`.",
+						"type": "boolean"
+					},
+					"reactionsEnabledLock": {
+						"description": "Set by a super admin: tenant admins cannot change `reactionsEnabledUnmanaged`.",
+						"type": "boolean"
+					},
+					"breakoutsEnabledLock": {
+						"description": "Set by a super admin: tenant admins cannot change `breakoutsEnabledUnmanaged`.",
+						"type": "boolean"
+					},
+					"filesharingEnabledLock": {
+						"description": "Set by a super admin: tenant admins cannot change `filesharingEnabledUnmanaged`.",
+						"type": "boolean"
+					},
+					"tracker": {
+						"description": "WebTorrent tracker for file sharing in all the tenant's rooms. Not set: the room server's own setting.",
+						"type": "string"
+					},
+					"maxFileSize": {
+						"description": "Largest file that may be shared in the tenant's rooms, in megabytes. Not set: the room server's own setting.",
+						"type": "number"
+					},
+					"background": {
+						"maxLength": 255,
+						"pattern": "^(https?://[^\\s\"'()<>{};\\\\]+|/(?!/)[^\\s\"'()<>{};\\\\:]*|[A-Za-z0-9._~-][^\\s\"'()<>{};\\\\:]*)?$",
+						"description": "Background image for ad-hoc rooms and rooms that do not set one: an http(s) URL or a path on the eduMEET server.",
+						"type": "string"
+					},
+					"logo": {
+						"maxLength": 255,
+						"pattern": "^(https?://[^\\s\"'()<>{};\\\\]+|/(?!/)[^\\s\"'()<>{};\\\\:]*|[A-Za-z0-9._~-][^\\s\"'()<>{};\\\\:]*)?$",
+						"description": "Logo for ad-hoc rooms and rooms that do not set one: an http(s) URL or a path on the eduMEET server.",
+						"type": "string"
+					},
+					"defaultRoleId": {
+						"description": "The role everyone gets in ad-hoc rooms and in rooms that do not set a default role. Must be a role of the tenant.",
+						"type": "integer"
+					},
+					"defaultRole": {
+						"description": "The default role with its permissions, as `roles` returns it. Read only: set `defaultRoleId`.",
+						"$ref": "#/components/schemas/Role"
+					}
+				}
 			},
 			"Room": {
 				"additionalProperties": false,

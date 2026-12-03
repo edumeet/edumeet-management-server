@@ -6,7 +6,7 @@ This reference lists each service with its fields, the requests it accepts and *
 
 ## Signing in
 
-Every request needs an access token, sent as `Authorization: Bearer <accessToken>`.
+Every request needs an access token, sent as `Authorization: Bearer <accessToken>`. The only exception is looking up the tenant of a host name (`tenantFQDNs`), which works before anyone signs in; such methods have a row "Without sign-in" in their access table.
 
 Accounts with a password get a token like this:
 

@@ -17,7 +17,6 @@ const NOT_DOCUMENTED_YET = [
 	'oauth/:provider/callback',
 	'bot-providers',
 	'bot-verify',
-	'defaults',
 	'groups',
 	'groupUsers',
 	'invite-server-status',
@@ -36,10 +35,8 @@ const NOT_DOCUMENTED_YET = [
 	'rules',
 	'tenantAdmins',
 	'tenantBotCredentials',
-	'tenantFQDNs',
 	'tenantInviteConfigs',
 	'tenantOwners',
-	'tenants',
 	'users'
 ];
 
@@ -85,4 +82,26 @@ describe('API reference (docs/api)', () => {
 		assert.deepStrictEqual(await hiddenFields(tenantOAuths!), [ 'key', 'secret' ]);
 		assert.deepStrictEqual(await hiddenFields(rooms!), []);
 	});
+
+	// The reference says a request needs an access token unless the method's access table has a
+	// row for callers without sign-in (docs/api/intro.md).
+	for (const doc of documentedServices) {
+		it(`${doc.path}: refuses without an access token (401) every method not documented as open`, async () => {
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any
+			const service = app.service(doc.path as any) as any;
+			const params = { provider: 'rest', headers: {}, query: {} };
+			const calls: Record<string, () => Promise<unknown>> = {
+				find: () => service.find(params),
+				get: () => service.get(1, params),
+				create: () => service.create({}, params),
+				update: () => service.update(1, {}, params),
+				patch: () => service.patch(1, {}, params),
+				remove: () => service.remove(1, params)
+			};
+
+			for (const method of doc.methods.filter((m) => !doc.methodDocs[m]?.anonymous)) {
+				await assert.rejects(calls[method](), (error: { code?: number }) => error.code === 401, `${doc.path}.${method}`);
+			}
+		});
+	}
 });

@@ -25,16 +25,29 @@ const plain = (schema: TSchema): Json => JSON.parse(JSON.stringify(schema));
 
 const ref = (id: string) => ({ $ref: `#/components/schemas/${id}` });
 
-/** TypeBox writes Type.Ref as { $ref: '<$id>' }; OpenAPI wants a JSON pointer. */
-const rewriteRefs = (node: Json): Json => {
-	if (Array.isArray(node)) return node.map(rewriteRefs);
+/**
+ * TypeBox writes Type.Ref as { $ref: '<$id>' }; OpenAPI wants a JSON pointer. A schema written out
+ * inside another one with its own $id (defaults.defaultRole is a Role) becomes a reference to that
+ * component too, so the reference holds each shape once; registry.ts must list the component.
+ */
+const nestedCopies: Array<{ id: string, shape: Json }> = [];
+
+const rewriteRefs = (node: Json, nested = false): Json => {
+	if (Array.isArray(node)) return node.map((item) => rewriteRefs(item, true));
 	if (!node || typeof node !== 'object') return node;
+	if (nested && typeof node.$id === 'string') {
+		const { $id, description, ...shape } = node;
+
+		nestedCopies.push({ id: $id, shape: rewriteRefs(shape) });
+
+		return { ...(description ? { description } : {}), ...ref($id) };
+	}
 
 	const out: Json = {};
 
 	for (const [ key, value ] of Object.entries(node)) {
 		if (key === '$ref' && typeof value === 'string' && !value.startsWith('#')) Object.assign(out, ref(value));
-		else out[key] = rewriteRefs(value);
+		else out[key] = rewriteRefs(value, true);
 	}
 
 	return out;
@@ -154,14 +167,15 @@ const queryParameters = (doc: ServiceDoc): Json[] => {
 	return params;
 };
 
-const accessTable = (access: MethodDoc['access']): string => [
+const accessTable = (method: MethodDoc): string => [
 	'| Caller | May |',
 	'| --- | --- |',
-	...callers.map((caller) => `| ${callerTitles[caller]} | ${access[caller]} |`)
+	...(method.anonymous ? [ `| Without sign-in | ${method.anonymous} |` ] : []),
+	...callers.map((caller) => `| ${callerTitles[caller]} | ${method.access[caller]} |`)
 ].join('\n');
 
 const describe = (method: MethodDoc, extra?: string): string =>
-	[ method.description, extra, '**Access**', accessTable(method.access) ].filter(Boolean).join('\n\n');
+	[ method.description, extra, '**Access**', accessTable(method) ].filter(Boolean).join('\n\n');
 
 const responses = (method: MethodDoc, ok: Json): Json => {
 	const out: Json = { ...ok };
@@ -191,7 +205,9 @@ const operations = (doc: ServiceDoc, method: ServiceMethod, docs: MethodDoc): { 
 		operationId: `${doc.path}.${method}`,
 		summary: docs.summary,
 		'x-feathers-method': method,
-		'x-access': docs.access
+		'x-access': docs.anonymous ? { anonymous: docs.anonymous, ...docs.access } : docs.access,
+		// Also without a token: the empty requirement makes the bearer token optional.
+		...(docs.anonymous ? { security: [ {}, { bearerAuth: [] } ] } : {})
 	};
 
 	switch (method) {
@@ -272,6 +288,8 @@ export const docProblems = (doc: ServiceDoc): string[] => {
 export const buildOpenApi = async ({ intro, version, services, referenced }: BuildOptions): Promise<Json> => {
 	const problems = services.flatMap(docProblems);
 
+	nestedCopies.length = 0;
+
 	if (problems.length) throw new Error(`API documentation is incomplete:\n- ${problems.join('\n- ')}`);
 
 	const schemas: Record<string, Json> = { Error: errorSchema };
@@ -300,6 +318,13 @@ export const buildOpenApi = async ({ intro, version, services, referenced }: Bui
 	const missing = [ ...refsIn(schemas) ].filter((id) => !schemas[id]);
 
 	if (missing.length) throw new Error(`Referenced schemas missing from apidocs/registry.ts: ${missing.join(', ')}`);
+
+	// A nested copy is replaced by a reference, so it has to be the same shape as the component.
+	const withoutDescriptions = (node: Json): Json => JSON.parse(JSON.stringify(node, (key, value) => (key === 'description' && typeof value === 'string' ? undefined : value)));
+	const differing = nestedCopies.filter(({ id, shape }) =>
+		JSON.stringify(withoutDescriptions(shape)) !== JSON.stringify(withoutDescriptions(schemas[id])));
+
+	if (differing.length) throw new Error(`Schemas written out with the $id of a different shape: ${[ ...new Set(differing.map((d) => d.id)) ].join(', ')}`);
 
 	return {
 		openapi: '3.1.0',
