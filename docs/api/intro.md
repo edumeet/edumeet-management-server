@@ -72,4 +72,12 @@ Some permission checks still throw plain errors, which come back as `500` with o
 
 ## WebSocket and the typed client
 
-The same services and methods are also available over socket.io, with the same rules. Real-time events (`created`, `patched`, `removed`) are only sent to super admins' connections. TypeScript programs can use the typed Feathers client built from this repository (`npm run bundle:client`), which knows every service and its types.
+The same services and methods are also available over socket.io, with the same rules. TypeScript programs can use the typed Feathers client built from this repository (`npm run bundle:client`), which knows every service and its types.
+
+## Real-time events
+
+Every service sends `created`, `updated`, `patched` and `removed` over socket.io when one of its entries changes, with the entry as the service returns it.
+
+- **Who receives them:** only socket.io connections that signed in as a user with the `super-admin` role (see `src/channels.ts`). Other connections, and every REST client, get no events. The room server signs in this way and follows rooms, owners, roles and defaults through these events.
+- **No replay:** events sent while a connection was down are not sent again. After a reconnect, a client has to read the current state itself (the room server compares its live rooms with the management server).
+- **Cascades send nothing:** entries the database deletes by cascade, for example the rows of a deleted user, send no `removed` event of their own.
