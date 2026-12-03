@@ -11,44 +11,44 @@ import { notSuperAdmin } from '../../hooks/notSuperAdmin';
 // Main data model schema
 export const defaultSchema = Type.Object(
 	{
-		id: Type.Integer(),
-		tenantId: Type.Integer(),
+		id: Type.Integer({ description: 'Id of the entry, assigned by the server.' }),
+		tenantId: Type.Integer({ description: 'The tenant. A tenant has at most one entry.' }),
 		// # OVERRIDE
 		// tenant limits (should require super admin)
-		numberLimit: Type.Optional(Type.Number()), // (number of managed rooms that can be created by tenant), -unlimited-
-		liveNumberLimit: Type.Optional(Type.Number()), // (number of managed rooms that can be created by tenant at the same time on the room server), _unlimited_
-		userManagedRoomNumberLimit: Type.Optional(Type.Number()), // (number of managed rooms that can be created by a single user), _unlimited_
-		managerManagedRoomNumberLimit: Type.Optional(Type.Number()), // (number of managed rooms that can be created by a single user), -unlimited- (if user-room-limit is set to 0, this would meant that only admins can create rooms)
+		numberLimit: Type.Optional(Type.Number({ description: 'The most rooms the tenant may have. Not set: no limit. Only a super admin sets it. How the three room limits apply: see creating a room.' })), // (number of managed rooms that can be created by tenant), -unlimited-
+		liveNumberLimit: Type.Optional(Type.Number({ description: 'Meant as the most rooms of the tenant open at the same time. Stored, but not applied by the room server.' })), // (number of managed rooms that can be created by tenant at the same time on the room server), _unlimited_
+		userManagedRoomNumberLimit: Type.Optional(Type.Number({ description: 'The most rooms one user who is not a tenant admin or owner may create. Not set: no limit.' })), // (number of managed rooms that can be created by a single user), _unlimited_
+		managerManagedRoomNumberLimit: Type.Optional(Type.Number({ description: 'The most rooms one tenant admin or owner may create. Not set: no limit. A tenant admin can set it only while it is not set; after that only a super admin changes it.' })), // (number of managed rooms that can be created by a single user), -unlimited- (if user-room-limit is set to 0, this would meant that only admins can create rooms)
 		//  room features (if disabled here, no one will able to turn it on, if not set they will have the default behaviour)
 		
-		disableUnmanaged: Type.Optional(Type.Boolean()),
-		disableUnmanagedLock: Type.Optional(Type.Boolean()),
-		endToEndEncryption: Type.Optional(Type.Boolean()),
-		endToEndEncryptionLock: Type.Optional(Type.Boolean()),
-		lockedUnmanaged: Type.Optional(Type.Boolean()),
-		raiseHandEnabledUnmanaged: Type.Optional(Type.Boolean()),
-		localRecordingEnabledUnmanaged: Type.Optional(Type.Boolean()),
-		lockedLock: Type.Optional(Type.Boolean()),
-		raiseHandEnabledLock: Type.Optional(Type.Boolean()),
-		localRecordingEnabledLock: Type.Optional(Type.Boolean()),
+		disableUnmanaged: Type.Optional(Type.Boolean({ description: 'Closes rooms that have no room entry (ad-hoc rooms): they start locked, and no role lets anyone past the lock.' })),
+		disableUnmanagedLock: Type.Optional(Type.Boolean({ description: 'Set by a super admin: tenant admins cannot change `disableUnmanaged`.' })),
+		endToEndEncryption: Type.Optional(Type.Boolean({ description: 'End-to-end encryption for the tenant\'s ad-hoc rooms, and for rooms that do not set it themselves. Not set: the room server\'s own setting.' })),
+		endToEndEncryptionLock: Type.Optional(Type.Boolean({ description: 'Set by a super admin: tenant admins cannot change `endToEndEncryption`, and it applies to every room of the tenant, also those that set their own.' })),
+		lockedUnmanaged: Type.Optional(Type.Boolean({ description: 'Whether rooms that have no room entry (ad-hoc rooms) start locked, so that newcomers wait in the lobby. When the tenant has a defaults entry, not set counts as `false`.' })),
+		raiseHandEnabledUnmanaged: Type.Optional(Type.Boolean({ description: 'Whether raising a hand is on in rooms that have no room entry (ad-hoc rooms). When the tenant has a defaults entry, not set counts as `false`.' })),
+		localRecordingEnabledUnmanaged: Type.Optional(Type.Boolean({ description: 'Whether local recording is on in rooms that have no room entry (ad-hoc rooms). When the tenant has a defaults entry, not set counts as `false`.' })),
+		lockedLock: Type.Optional(Type.Boolean({ description: 'Set by a super admin: tenant admins cannot change `lockedUnmanaged`.' })),
+		raiseHandEnabledLock: Type.Optional(Type.Boolean({ description: 'Set by a super admin: tenant admins cannot change `raiseHandEnabledUnmanaged`.' })),
+		localRecordingEnabledLock: Type.Optional(Type.Boolean({ description: 'Set by a super admin: tenant admins cannot change `localRecordingEnabledUnmanaged`.' })),
 
-		chatEnabledUnmanaged: Type.Optional(Type.Boolean()),
-		reactionsEnabledUnmanaged: Type.Optional(Type.Boolean()),
-		breakoutsEnabledUnmanaged: Type.Optional(Type.Boolean()),
-		filesharingEnabledUnmanaged: Type.Optional(Type.Boolean()),
-		chatEnabledLock: Type.Optional(Type.Boolean()),
-		reactionsEnabledLock: Type.Optional(Type.Boolean()),
-		breakoutsEnabledLock: Type.Optional(Type.Boolean()),
-		filesharingEnabledLock: Type.Optional(Type.Boolean()),
+		chatEnabledUnmanaged: Type.Optional(Type.Boolean({ description: 'Whether chat is on in rooms that have no room entry (ad-hoc rooms). When the tenant has a defaults entry, not set counts as `false`.' })),
+		reactionsEnabledUnmanaged: Type.Optional(Type.Boolean({ description: 'Whether reactions are on in rooms that have no room entry (ad-hoc rooms). When the tenant has a defaults entry, not set counts as `false`.' })),
+		breakoutsEnabledUnmanaged: Type.Optional(Type.Boolean({ description: 'Whether breakout rooms are on in rooms that have no room entry (ad-hoc rooms). When the tenant has a defaults entry, not set counts as `false`.' })),
+		filesharingEnabledUnmanaged: Type.Optional(Type.Boolean({ description: 'Whether file sharing is on in rooms that have no room entry (ad-hoc rooms). When the tenant has a defaults entry, not set counts as `false`.' })),
+		chatEnabledLock: Type.Optional(Type.Boolean({ description: 'Set by a super admin: tenant admins cannot change `chatEnabledUnmanaged`.' })),
+		reactionsEnabledLock: Type.Optional(Type.Boolean({ description: 'Set by a super admin: tenant admins cannot change `reactionsEnabledUnmanaged`.' })),
+		breakoutsEnabledLock: Type.Optional(Type.Boolean({ description: 'Set by a super admin: tenant admins cannot change `breakoutsEnabledUnmanaged`.' })),
+		filesharingEnabledLock: Type.Optional(Type.Boolean({ description: 'Set by a super admin: tenant admins cannot change `filesharingEnabledUnmanaged`.' })),
 		
 		// room sensitive feature settings (override)
-		tracker: Type.Optional(Type.String()),
-		maxFileSize: Type.Optional(Type.Number()),
-		background: Type.Optional(Type.String({ maxLength: IMAGE_URL_MAX_LENGTH, pattern: IMAGE_URL_PATTERN })),
-		logo: Type.Optional(Type.String({ maxLength: IMAGE_URL_MAX_LENGTH, pattern: IMAGE_URL_PATTERN })),
+		tracker: Type.Optional(Type.String({ description: 'WebTorrent tracker for file sharing in all the tenant\'s rooms. Not set: the room server\'s own setting.' })),
+		maxFileSize: Type.Optional(Type.Number({ description: 'Largest file that may be shared in the tenant\'s rooms, in megabytes. Not set: the room server\'s own setting.' })),
+		background: Type.Optional(Type.String({ maxLength: IMAGE_URL_MAX_LENGTH, pattern: IMAGE_URL_PATTERN, description: 'Background image for ad-hoc rooms and rooms that do not set one: an http(s) URL or a path on the eduMEET server.' })),
+		logo: Type.Optional(Type.String({ maxLength: IMAGE_URL_MAX_LENGTH, pattern: IMAGE_URL_PATTERN, description: 'Logo for ad-hoc rooms and rooms that do not set one: an http(s) URL or a path on the eduMEET server.' })),
 		// # defaults
 		// roleid for default role used as a fallback 
-		defaultRoleId: Type.Optional(Type.Integer()),
+		defaultRoleId: Type.Optional(Type.Integer({ description: 'The role everyone gets in ad-hoc rooms and in rooms that do not set a default role. Must be a role of the tenant.' })),
 		defaultRole: Type.Object(
 			{
 				id: Type.Integer(),
@@ -64,7 +64,7 @@ export const defaultSchema = Type.Object(
 				)), // Array of permissions
 				tenantId: Type.Integer(),
 			},
-			{ $id: 'Role', additionalProperties: false }
+			{ $id: 'Role', additionalProperties: false, description: 'The default role with its permissions, as `roles` returns it. Read only: set `defaultRoleId`.' }
 		),
 		// role that can be used as a permission limitter
 		// tenantPermissionLimitRole: Type.Optional(Type.Number()),

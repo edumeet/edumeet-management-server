@@ -5,6 +5,9 @@ import type { TObject } from '@feathersjs/typebox';
 import type { ServiceDoc } from './types';
 import { roomDocs } from '../services/rooms/rooms.docs';
 import { tenantOAuthDocs } from '../services/tenantOAuths/tenantOAuths.docs';
+import { tenantDocs } from '../services/tenants/tenants.docs';
+import { defaultDocs } from '../services/defaults/defaults.docs';
+import { tenantFqdnDocs } from '../services/tenantFQDNs/tenantFQDNs.docs';
 import { roomOwnerSchema } from '../services/roomOwners/roomOwners.schema';
 import { roomGroupRoleSchema } from '../services/roomGroupRoles/roomGroupRoles.schema';
 import { roomUserRoleSchema } from '../services/roomUserRoles/roomUserRoles.schema';
@@ -12,6 +15,9 @@ import { roleSchema } from '../services/roles/roles.schema';
 import { permissionSchema } from '../services/permissions/permissions.schema';
 
 export const documentedServices: ServiceDoc[] = [
+	tenantDocs,
+	tenantFqdnDocs,
+	defaultDocs,
 	roomDocs,
 	tenantOAuthDocs
 ];

@@ -31,6 +31,12 @@ export interface MethodDoc {
 	 * All four are required, also when the answer is "None.".
 	 */
 	access: Record<Caller, string>;
+
+	/**
+	 * What a request without a valid access token may do. Leave it out when such a request is
+	 * refused with 401, as for most methods; test/apidocs.test.ts checks that it is.
+	 */
+	anonymous?: string;
 	errors?: ErrorDoc[];
 }
 

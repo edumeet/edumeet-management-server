@@ -9,10 +9,10 @@ import { dataValidator, queryValidator } from '../../validators';
 // Main data model schema
 export const tenantFqdnSchema = Type.Object(
 	{
-		id: Type.Integer(),
-		fqdn: Type.String(),
-		description: Type.Optional(Type.String()),
-		tenantId: Type.Integer(),
+		id: Type.Integer({ description: 'Id of the entry, assigned by the server.' }),
+		fqdn: Type.String({ description: 'Host name, as the browser sends it, without a trailing dot (`meet.example.edu`). Unique across all tenants.' }),
+		description: Type.Optional(Type.String({ description: 'Free-text description.' })),
+		tenantId: Type.Integer({ description: 'The tenant that visitors of this host name get.' }),
 	},
 	{ $id: 'TenantFqdn', additionalProperties: false }
 );
