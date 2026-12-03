@@ -31,7 +31,11 @@ describe('users: a user without a tenant, over HTTP', () => {
 	};
 	const rowsOf = (data: { data?: Array<Record<string, unknown>> }) => data.data ?? [];
 
-	before(async () => {
+	before(async function() {
+		// Five users, three of them signed in with a password hash check: slow on a busy machine.
+		// eslint-disable-next-line no-invalid-this
+		this.timeout(20000);
+
 		tenantA = Number((await app.service('tenants').create({ name: `${stamp}-A`, description: 'A' }, internal)).id);
 		tenantB = Number((await app.service('tenants').create({ name: `${stamp}-B`, description: 'B' }, internal)).id);
 

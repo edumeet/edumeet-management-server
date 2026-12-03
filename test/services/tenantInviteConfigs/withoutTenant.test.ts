@@ -29,7 +29,11 @@ describe('a user without a tenant: invitation settings and meetings of tenants',
 		.sort();
 	const status = async (call: Promise<unknown>) => call.then(() => 200, (error: { code?: number }) => error.code);
 
-	before(async () => {
+	before(async function() {
+		// Two users with password hashes, tenants, rooms and meetings: slow on a busy machine.
+		// eslint-disable-next-line no-invalid-this
+		this.timeout(20000);
+
 		hadKey = app.get('invites');
 		app.set('invites', { ...(hadKey as object), encryptionKey: 'a'.repeat(64) } as never);
 
