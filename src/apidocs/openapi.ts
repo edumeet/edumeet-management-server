@@ -1,0 +1,322 @@
+// Builds the OpenAPI 3.1 description of the REST API from the services' TypeBox schemas and
+// their <service>.docs.ts files. Run `npm run docs:api` to write docs/api/; see docs/api/README.md.
+import type { TObject, TSchema } from '@feathersjs/typebox';
+
+import { callerTitles, type BodyVariant, type Caller, type MethodDoc, type ServiceDoc, type ServiceMethod } from './types';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Json = any;
+
+export interface BuildOptions {
+
+	/** Markdown introduction for the whole API (docs/api/intro.md). */
+	intro: string;
+	version: string;
+	services: ServiceDoc[];
+
+	/** Schemas that are only referenced (Type.Ref) from the documented ones. */
+	referenced: TObject[];
+}
+
+const callers = Object.keys(callerTitles) as Caller[];
+
+/** Plain JSON: drops TypeBox's symbol keys and copies, so nothing shared gets changed. */
+const plain = (schema: TSchema): Json => JSON.parse(JSON.stringify(schema));
+
+const ref = (id: string) => ({ $ref: `#/components/schemas/${id}` });
+
+/** TypeBox writes Type.Ref as { $ref: '<$id>' }; OpenAPI wants a JSON pointer. */
+const rewriteRefs = (node: Json): Json => {
+	if (Array.isArray(node)) return node.map(rewriteRefs);
+	if (!node || typeof node !== 'object') return node;
+
+	const out: Json = {};
+
+	for (const [ key, value ] of Object.entries(node)) {
+		if (key === '$ref' && typeof value === 'string' && !value.startsWith('#')) Object.assign(out, ref(value));
+		else out[key] = rewriteRefs(value);
+	}
+
+	return out;
+};
+
+/** A component: the schema without its $id (the component name says it) and with pointer refs. */
+const component = (schema: TSchema): Json => {
+	// eslint-disable-next-line no-unused-vars, @typescript-eslint/no-unused-vars
+	const { $id: _id, ...rest } = plain(schema);
+
+	return rewriteRefs(rest);
+};
+
+const refsIn = (node: Json, found = new Set<string>()): Set<string> => {
+	if (Array.isArray(node)) node.forEach((item) => refsIn(item, found));
+	else if (node && typeof node === 'object') {
+		for (const [ key, value ] of Object.entries(node)) {
+			if (key === '$ref' && typeof value === 'string') found.add(value.replace('#/components/schemas/', ''));
+			else refsIn(value, found);
+		}
+	}
+
+	return found;
+};
+
+/** A sample value of the type of a property, for running the external resolver. */
+const sampleValue = (schema: Json): unknown => {
+	const type = schema.type ?? schema.anyOf?.[0]?.type;
+
+	if (schema.enum) return schema.enum[0];
+	switch (type) {
+		case 'integer':
+		case 'number': return 1;
+		case 'boolean': return true;
+		case 'array': return [];
+		case 'object': return {};
+		default: return schema.$ref ? {} : 'x';
+	}
+};
+
+/**
+ * The fields the external resolver never sends to clients: those it leaves out even when they
+ * have a value. Runs the resolver on a sample record without a request context; a resolver that
+ * needs one throws, and then its service cannot be documented this way yet.
+ */
+export const hiddenFields = async (doc: ServiceDoc): Promise<string[]> => {
+	if (!doc.externalResolver) return [];
+
+	const properties = plain(doc.schemas.result).properties as Record<string, Json>;
+	const sample = Object.fromEntries(Object.entries(properties).map(([ key, schema ]) => [ key, sampleValue(schema) ]));
+	const resolved = await doc.externalResolver.resolve(sample as never, {} as never) as Record<string, unknown>;
+
+	return Object.keys(properties).filter((key) => resolved[key] === undefined);
+};
+
+const responseSchemaName = (doc: ServiceDoc) => plain(doc.schemas.result).$id as string;
+
+/** The result schema as clients receive it. */
+const responseComponent = (doc: ServiceDoc, hidden: string[]): Json => {
+	const schema = component(doc.schemas.result);
+
+	for (const key of hidden) delete schema.properties[key];
+	if (schema.required) schema.required = schema.required.filter((key: string) => !hidden.includes(key));
+
+	return schema;
+};
+
+const errorSchema = {
+	type: 'object',
+	description: 'A Feathers error. Plain errors thrown by hooks come back with only `message`.',
+	properties: {
+		name: { type: 'string', examples: [ 'BadRequest' ] },
+		message: { type: 'string' },
+		code: { type: 'integer', examples: [ 400 ] },
+		className: { type: 'string', examples: [ 'bad-request' ] },
+		data: { description: 'Details, for example the validation errors.' },
+		errors: { description: 'Details, for example the validation errors.' }
+	},
+	required: [ 'message' ]
+};
+
+const pageOf = (name: string) => ({
+	type: 'object',
+	description: 'One page of results. `$limit` and `$skip` choose the page.',
+	properties: {
+		total: { type: 'integer', description: 'Number of all matching entries.' },
+		limit: { type: 'integer' },
+		skip: { type: 'integer' },
+		data: { type: 'array', items: ref(name) }
+	},
+	required: [ 'total', 'limit', 'skip', 'data' ]
+});
+
+/** Query parameters for find, from the query schema's top-level properties. */
+const queryParameters = (doc: ServiceDoc): Json[] => {
+	const properties = plain(doc.schemas.query).properties as Record<string, Json>;
+	const params: Json[] = [];
+
+	for (const [ name, schema ] of Object.entries(properties)) {
+		if (name === '$and' || name === '$or') continue;
+
+		const isObject = schema.type === 'object' || schema.anyOf?.some((s: Json) => s.type === 'object');
+		const param: Json = { name, in: 'query', required: false, schema: rewriteRefs(schema) };
+
+		if (name === '$limit') param.description = 'Page size. Default and maximum depend on the server configuration.';
+		else if (name === '$skip') param.description = 'Number of entries to skip.';
+		else if (name === '$sort') param.description = 'Sort order: `$sort[field]=1` ascending, `-1` descending.';
+		else if (name === '$select') param.description = 'Return only these fields: `$select[]=id&$select[]=name`.';
+		else if (isObject) param.description = 'A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See "Queries".';
+		if (isObject || schema.type === 'array') {
+			param.style = 'deepObject';
+			param.explode = true;
+		}
+		params.push(param);
+	}
+
+	return params;
+};
+
+const accessTable = (access: MethodDoc['access']): string => [
+	'| Caller | May |',
+	'| --- | --- |',
+	...callers.map((caller) => `| ${callerTitles[caller]} | ${access[caller]} |`)
+].join('\n');
+
+const describe = (method: MethodDoc, extra?: string): string =>
+	[ method.description, extra, '**Access**', accessTable(method.access) ].filter(Boolean).join('\n\n');
+
+const responses = (method: MethodDoc, ok: Json): Json => {
+	const out: Json = { ...ok };
+
+	for (const error of method.errors ?? []) {
+		const key = String(error.status);
+		const previous = out[key]?.description;
+
+		out[key] = {
+			description: previous ? `${previous} Or: ${error.when}` : error.when,
+			content: { 'application/json': { schema: ref('Error') } }
+		};
+	}
+
+	return out;
+};
+
+const bodyVariants = (create: TObject | BodyVariant[]): BodyVariant[] =>
+	(Array.isArray(create) ? create : [ { schema: create, for: '' } ]);
+
+const operations = (doc: ServiceDoc, method: ServiceMethod, docs: MethodDoc): { path: string, verb: string, op: Json } => {
+	const name = responseSchemaName(doc);
+	const one = { description: 'The entry.', content: { 'application/json': { schema: ref(name) } } };
+	const idParam = { name: 'id', in: 'path', required: true, schema: { type: 'integer' } };
+	const base = {
+		tags: [ doc.title ],
+		operationId: `${doc.path}.${method}`,
+		summary: docs.summary,
+		'x-feathers-method': method,
+		'x-access': docs.access
+	};
+
+	switch (method) {
+		case 'find':
+			return { path: `/${doc.path}`,
+				verb: 'get',
+				op: {
+					...base,
+					description: describe(docs),
+					parameters: queryParameters(doc),
+					responses: responses(docs, { 200: { description: 'One page of entries.', content: { 'application/json': { schema: pageOf(name) } } } })
+				} };
+		case 'get':
+			return { path: `/${doc.path}/{id}`,
+				verb: 'get',
+				op: {
+					...base, description: describe(docs), parameters: [ idParam ], responses: responses(docs, { 200: one })
+				} };
+		case 'create': {
+			const variants = bodyVariants(doc.schemas.create as TObject | BodyVariant[]);
+			const schemas = variants.map((v) => ref(plain(v.schema).$id));
+			const who = variants.length > 1
+				? `**Request body**\n\n${ variants.map((v) => `- \`${plain(v.schema).$id}\`: ${v.for}`).join('\n')}`
+				: undefined;
+
+			return { path: `/${doc.path}`,
+				verb: 'post',
+				op: {
+					...base,
+					description: describe(docs, who),
+					requestBody: { required: true, content: { 'application/json': { schema: schemas.length > 1 ? { anyOf: schemas } : schemas[0] } } },
+					responses: responses(docs, { 201: { description: 'The new entry.', content: { 'application/json': { schema: ref(name) } } } })
+				} };
+		}
+		case 'patch':
+			return { path: `/${doc.path}/{id}`,
+				verb: 'patch',
+				op: {
+					...base,
+					description: describe(docs),
+					parameters: [ idParam ],
+					requestBody: { required: true, content: { 'application/json': { schema: ref(plain(doc.schemas.patch as TObject).$id) } } },
+					responses: responses(docs, { 200: { description: 'The changed entry.', content: { 'application/json': { schema: ref(name) } } } })
+				} };
+		case 'remove':
+			return { path: `/${doc.path}/{id}`,
+				verb: 'delete',
+				op: {
+					...base,
+					description: describe(docs),
+					parameters: [ idParam ],
+					responses: responses(docs, { 200: { description: 'The deleted entry.', content: { 'application/json': { schema: ref(name) } } } })
+				} };
+		default:
+			throw new Error(`${doc.path}: no REST mapping for method ${method}`);
+	}
+};
+
+/** Problems that make a service's documentation incomplete; the build fails on any. */
+export const docProblems = (doc: ServiceDoc): string[] => {
+	const problems: string[] = [];
+
+	for (const method of doc.methods) {
+		const docs = doc.methodDocs[method];
+
+		if (!docs) problems.push(`${doc.path}.${method} has no documentation`);
+		else for (const caller of callers) if (!docs.access[caller]) problems.push(`${doc.path}.${method} does not say what a ${callerTitles[caller]} may do`);
+	}
+	for (const method of Object.keys(doc.methodDocs)) {
+		if (!doc.methods.includes(method as ServiceMethod)) problems.push(`${doc.path}.${method} is documented but not exposed`);
+	}
+	if (doc.methods.includes('create') && !doc.schemas.create) problems.push(`${doc.path}: create has no body schema`);
+	if (doc.methods.includes('patch') && !doc.schemas.patch) problems.push(`${doc.path}: patch has no body schema`);
+
+	return problems;
+};
+
+export const buildOpenApi = async ({ intro, version, services, referenced }: BuildOptions): Promise<Json> => {
+	const problems = services.flatMap(docProblems);
+
+	if (problems.length) throw new Error(`API documentation is incomplete:\n- ${problems.join('\n- ')}`);
+
+	const schemas: Record<string, Json> = { Error: errorSchema };
+	const paths: Record<string, Json> = {};
+
+	const add = (schema: TSchema) => {
+		const id = plain(schema).$id;
+
+		if (!id) throw new Error(`A documented schema has no $id: ${JSON.stringify(schema).slice(0, 80)}`);
+		if (!schemas[id]) schemas[id] = component(schema);
+	};
+
+	for (const doc of services) {
+		schemas[responseSchemaName(doc)] = responseComponent(doc, await hiddenFields(doc));
+		if (doc.schemas.create) bodyVariants(doc.schemas.create).forEach((v) => add(v.schema));
+		if (doc.schemas.patch) add(doc.schemas.patch);
+
+		for (const method of doc.methods) {
+			const { path, verb, op } = operations(doc, method, doc.methodDocs[method] as MethodDoc);
+
+			paths[path] = { ...paths[path], [verb]: op };
+		}
+	}
+	referenced.forEach(add);
+
+	const missing = [ ...refsIn(schemas) ].filter((id) => !schemas[id]);
+
+	if (missing.length) throw new Error(`Referenced schemas missing from apidocs/registry.ts: ${missing.join(', ')}`);
+
+	return {
+		openapi: '3.1.0',
+		info: { title: 'eduMEET management server API', version, description: intro },
+		servers: [ {
+			url: 'https://{host}/mgmt',
+			description: 'An eduMEET installation (edumeet-docker serves the management server under /mgmt).',
+			variables: { host: { default: 'edumeet.example.com' } }
+		} ],
+		security: [ { bearerAuth: [] } ],
+		tags: services.map((doc) => ({ name: doc.title, description: doc.description })),
+		paths,
+		components: {
+			securitySchemes: {
+				bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT', description: 'The `accessToken` from `POST /authentication`.' }
+			},
+			schemas
+		}
+	};
+};
