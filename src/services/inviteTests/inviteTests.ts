@@ -1,5 +1,5 @@
 import { authenticate } from '@feathersjs/authentication';
-import { Forbidden } from '@feathersjs/errors';
+import { Forbidden, BadRequest } from '@feathersjs/errors';
 import type { Params } from '@feathersjs/feathers';
 import { iff } from 'feathers-hooks-common';
 
@@ -40,7 +40,7 @@ export const inviteTest = (app: Application) => {
 		async create(data: InviteTestData, params?: Params): Promise<TestResult> {
 			const tenantId = data?.tenantId ?? params?.user?.tenantId;
 
-			if (!tenantId) throw new Error('tenantId required');
+			if (!tenantId) throw new BadRequest('tenantId required');
 
 			return testInviteConfig(app, Number(tenantId));
 		}

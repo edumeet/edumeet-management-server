@@ -3,7 +3,7 @@
 	"info": {
 		"title": "eduMEET management server API",
 		"version": "0.1.0",
-		"description": "The management server keeps eduMEET's tenants, users, rooms, roles and meetings. The admin UI and the room servers use this API, and so can your own tools.\n\nThis reference lists each service with its fields, the requests it accepts and **who may call it**. The rules about who may call a method are in the \"Access\" table of each operation.\n\n> Work in progress: only some services are documented so far.\n\n## Signing in\n\nEvery request needs an access token, sent as `Authorization: Bearer <accessToken>`.\n\nAccounts with a password get a token like this:\n\n```sh\ncurl -X POST https://edumeet.example.com/mgmt/authentication \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"strategy\": \"local\", \"email\": \"admin@example.com\", \"password\": \"…\"}'\n```\n\nThe response holds `accessToken` (a JWT, valid for one day by default) and the signed-in `user`. Users of a tenant with its own identity provider sign in through it in the browser instead. `POST /token-refresh` with a valid token returns a new one, up to the session's maximum age.\n\n## Who may do what\n\nFour kinds of caller are told apart:\n\n| Caller | Who |\n| --- | --- |\n| Super admin | A user with the role `super-admin`, or the room servers' account (`edumeet-server`). May do everything, in every tenant. |\n| Tenant admin or owner | A user listed in `tenantAdmins` or `tenantOwners`. Both have the same rights, in their own tenant only. |\n| Room owner | A user listed in `roomOwners` for a room. Rights over that room only. |\n| Other user of the tenant | Any other signed-in user. |\n\nRights never reach into another tenant: entries of another tenant behave as if they did not exist (404), or are refused.\n\n## Requests\n\nEach service follows the same pattern:\n\n| Method | Request |\n| --- | --- |\n| find | `GET /<service>?<query>` |\n| get | `GET /<service>/<id>` |\n| create | `POST /<service>` with a JSON body |\n| patch | `PATCH /<service>/<id>` with the fields to change |\n| remove | `DELETE /<service>/<id>` |\n\n## Ids and times\n\nIds and times (`createdAt`, `updatedAt`) are 64-bit integers in the database and currently come back as JSON strings, for example `\"id\": \"11\"`. The schemas below say `integer`. Send numbers in request bodies; strings are refused there.\n\n## Queries\n\n`find` filters with query parameters, in the bracket syntax of the `qs` library:\n\n| Query | Meaning |\n| --- | --- |\n| `name=lobby` | equal |\n| `id[$in][]=1&id[$in][]=2` | one of |\n| `id[$nin][]=3` | none of |\n| `id[$gt]=100` | greater than (also `$gte`, `$lt`, `$lte`) |\n| `name[$ne]=test` | not equal |\n| `$sort[name]=1` | sort ascending (`-1`: descending) |\n| `$select[]=id&$select[]=name` | return only these fields |\n| `$limit=50&$skip=50` | page size and offset (default and maximum page size depend on the server configuration: 100 and 1000 in edumeet-docker) |\n\nOnly the fields listed for a service can be filtered on.\n\n## Errors\n\nErrors come back as JSON with an HTTP status: `400` for a body or query that does not match the schema, `401` without a valid token, `403` when the caller may not do this, `404` for an entry that does not exist or that the caller may not see.\n\nSome permission checks still throw plain errors, which come back as `500` with only a `message`. The operations say where.\n\n## WebSocket and the typed client\n\nThe same services and methods are also available over socket.io, with the same rules. TypeScript programs can use the typed Feathers client built from this repository (`npm run bundle:client`), which knows every service and its types.\n\n## Real-time events\n\nEvery service sends `created`, `updated`, `patched` and `removed` over socket.io when one of its entries changes, with the entry as the service returns it.\n\n- **Who receives them:** only socket.io connections that signed in as a user with the `super-admin` role (see `src/channels.ts`). Other connections, and every REST client, get no events. The room server signs in this way and follows rooms, owners, roles and defaults through these events.\n- **No replay:** events sent while a connection was down are not sent again. After a reconnect, a client has to read the current state itself (the room server compares its live rooms with the management server).\n- **Cascades send nothing:** entries the database deletes by cascade, for example the rows of a deleted user, send no `removed` event of their own.\n"
+		"description": "The management server keeps eduMEET's tenants, users, rooms, roles and meetings. The admin UI and the room servers use this API, and so can your own tools.\n\nThis reference lists each service with its fields, the requests it accepts and **who may call it**. The rules about who may call a method are in the \"Access\" table of each operation.\n\n> Work in progress: only some services are documented so far.\n\n## Signing in\n\nEvery request needs an access token, sent as `Authorization: Bearer <accessToken>`.\n\nAccounts with a password get a token like this:\n\n```sh\ncurl -X POST https://edumeet.example.com/mgmt/authentication \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"strategy\": \"local\", \"email\": \"admin@example.com\", \"password\": \"…\"}'\n```\n\nThe response holds `accessToken` (a JWT, valid for one day by default) and the signed-in `user`. Users of a tenant with its own identity provider sign in through it in the browser instead. `POST /token-refresh` with a valid token returns a new one, up to the session's maximum age.\n\n## Who may do what\n\nFour kinds of caller are told apart:\n\n| Caller | Who |\n| --- | --- |\n| Super admin | A user with the role `super-admin`, or the room servers' account (`edumeet-server`). May do everything, in every tenant. |\n| Tenant admin or owner | A user listed in `tenantAdmins` or `tenantOwners`. Both have the same rights, in their own tenant only. |\n| Room owner | A user listed in `roomOwners` for a room. Rights over that room only. |\n| Other user of the tenant | Any other signed-in user. |\n\nRights never reach into another tenant: entries of another tenant behave as if they did not exist (404), or are refused.\n\n## Requests\n\nEach service follows the same pattern:\n\n| Method | Request |\n| --- | --- |\n| find | `GET /<service>?<query>` |\n| get | `GET /<service>/<id>` |\n| create | `POST /<service>` with a JSON body |\n| patch | `PATCH /<service>/<id>` with the fields to change |\n| remove | `DELETE /<service>/<id>` |\n\n## Ids and times\n\nIds and times (`createdAt`, `updatedAt`) are 64-bit integers in the database and currently come back as JSON strings, for example `\"id\": \"11\"`. The schemas below say `integer`. Send numbers in request bodies; strings are refused there.\n\n## Queries\n\n`find` filters with query parameters, in the bracket syntax of the `qs` library:\n\n| Query | Meaning |\n| --- | --- |\n| `name=lobby` | equal |\n| `id[$in][]=1&id[$in][]=2` | one of |\n| `id[$nin][]=3` | none of |\n| `id[$gt]=100` | greater than (also `$gte`, `$lt`, `$lte`) |\n| `name[$ne]=test` | not equal |\n| `$sort[name]=1` | sort ascending (`-1`: descending) |\n| `$select[]=id&$select[]=name` | return only these fields |\n| `$limit=50&$skip=50` | page size and offset (default and maximum page size depend on the server configuration: 100 and 1000 in edumeet-docker) |\n\nOnly the fields listed for a service can be filtered on.\n\n## Errors\n\nErrors come back as JSON with an HTTP status: `400` for a body or query that does not match the schema, `401` without a valid token, `403` when the caller may not do this, `404` for an entry that does not exist or that the caller may not see.\n\nA `500` is a fault on the server, not a refusal.\n\n## WebSocket and the typed client\n\nThe same services and methods are also available over socket.io, with the same rules. TypeScript programs can use the typed Feathers client built from this repository (`npm run bundle:client`), which knows every service and its types.\n\n## Real-time events\n\nEvery service sends `created`, `updated`, `patched` and `removed` over socket.io when one of its entries changes, with the entry as the service returns it.\n\n- **Who receives them:** only socket.io connections that signed in as a user with the `super-admin` role (see `src/channels.ts`). Other connections, and every REST client, get no events. The room server signs in this way and follows rooms, owners, roles and defaults through these events.\n- **No replay:** events sent while a connection was down are not sent again. After a reconnect, a client has to read the current state itself (the room server compares its live rooms with the management server).\n- **Cascades send nothing:** entries the database deletes by cascade, for example the rows of a deleted user, send no `removed` event of their own.\n"
 	},
 	"servers": [
 		{
@@ -941,8 +941,8 @@
 							}
 						}
 					},
-					"500": {
-						"description": "The caller is not an admin of a tenant (\"Not a tenant admin\"). This is a plain error, not a 403.",
+					"403": {
+						"description": "The caller is not an admin of a tenant (\"Not a tenant admin\").",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -1009,17 +1009,7 @@
 						}
 					},
 					"403": {
-						"description": "The caller is not a super admin.",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/Error"
-								}
-							}
-						}
-					},
-					"500": {
-						"description": "The caller is not an admin of a tenant (\"Not a tenant admin\"). This is a plain error, not a 403.",
+						"description": "The caller is not a super admin. Or: The caller is not an admin of a tenant (\"Not a tenant admin\").",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -1077,8 +1067,8 @@
 							}
 						}
 					},
-					"404": {
-						"description": "No such entry, or one of another tenant.",
+					"403": {
+						"description": "The caller is not an admin of a tenant (\"Not a tenant admin\").",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -1087,8 +1077,8 @@
 							}
 						}
 					},
-					"500": {
-						"description": "The caller is not an admin of a tenant (\"Not a tenant admin\"). This is a plain error, not a 403.",
+					"404": {
+						"description": "No such entry, or one of another tenant.",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -1165,7 +1155,7 @@
 						}
 					},
 					"403": {
-						"description": "A tenant admin tried to change a provider address.",
+						"description": "A tenant admin tried to change a provider address. Or: The caller is not an admin of a tenant (\"Not a tenant admin\").",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -1176,16 +1166,6 @@
 					},
 					"404": {
 						"description": "No such entry, or one of another tenant.",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/Error"
-								}
-							}
-						}
-					},
-					"500": {
-						"description": "The caller is not an admin of a tenant (\"Not a tenant admin\"). This is a plain error, not a 403.",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -1241,8 +1221,8 @@
 							}
 						}
 					},
-					"404": {
-						"description": "No such entry.",
+					"403": {
+						"description": "The caller is not an admin of a tenant (\"Not a tenant admin\"). Or: A tenant admin named an entry of another tenant (\"You are not in the same tenant\").",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -1251,8 +1231,8 @@
 							}
 						}
 					},
-					"500": {
-						"description": "The caller is not an admin of a tenant (\"Not a tenant admin\"). This is a plain error, not a 403. Or: A tenant admin named an entry of another tenant (\"You are not in the same tenant\"). This is a plain error, not a 404.",
+					"404": {
+						"description": "No such entry.",
 						"content": {
 							"application/json": {
 								"schema": {

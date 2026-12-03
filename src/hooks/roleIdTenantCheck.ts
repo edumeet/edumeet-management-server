@@ -1,10 +1,11 @@
+import { BadRequest, Forbidden, NotAuthenticated, NotFound } from '@feathersjs/errors';
 import { HookContext } from '../declarations';
 import { strictId } from './strictId';
 
 export const roleIdTenantCheck = async (context: HookContext): Promise<void> => {
 	// If the user is not logged in, throw an error.
 	if (context.params.provider && !context.params.user)
-		throw new Error('You are not logged in');
+		throw new NotAuthenticated('You are not logged in');
 
 	const roleId = context.data.roleId;
 
@@ -13,10 +14,10 @@ export const roleIdTenantCheck = async (context: HookContext): Promise<void> => 
 		const role = await service.get(roleId);
 
 		if (role.tenantId != parseInt(context.params.user.tenantId)) {
-			throw new Error('You are not in the same tenant');
+			throw new Forbidden('You are not in the same tenant');
 		}
 	} else {
-		throw new Error('Record not found!');
+		throw new BadRequest('Record not found!');
 	}
 };
 
@@ -34,10 +35,10 @@ export const roleIdTenantCheckOnDelete = async (context: HookContext) => {
 		const role = await service.get(roleId);
 
 		if (role.tenantId != parseInt(context.params.user.tenantId)) {
-			throw new Error('You are not in the same tenant!');
+			throw new Forbidden('You are not in the same tenant!');
 		}
 	} else {
-		throw new Error('Record not found!');
+		throw new NotFound('Record not found!');
 	}
 
 };
