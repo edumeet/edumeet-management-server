@@ -32,7 +32,11 @@ describe('room limits of a tenant', () => {
 
 	const refused = (message: string) => ({ code: 403, message });
 
-	before(async () => {
+	before(async function() {
+		// Four users, each signed in with a password hash check: slow on a busy machine.
+		// eslint-disable-next-line no-invalid-this
+		this.timeout(20000);
+
 		tenantId = idOf(await app.service('tenants').create({ name: stamp, description: 'room limits' }, internal));
 		defaultsId = idOf(await app.service('defaults').create({ tenantId } as never, internal));
 
