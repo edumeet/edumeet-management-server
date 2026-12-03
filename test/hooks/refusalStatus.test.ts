@@ -7,9 +7,6 @@ import { app } from '../../src/app';
 import { adminOnly } from '../../src/hooks/adminOnly';
 import { isTenantAdmin, checkTenantAdminOrGroupMemberOnDelete } from '../../src/hooks/isTenantAdmin';
 import filterByRoomOwnership from '../../src/hooks/filterByRoomOwnership';
-import { tenantManagerManagedRoomNumberLimit } from '../../src/hooks/managerManagedRoomNumberLimit';
-import { tenantUserManagedRoomNumberLimit } from '../../src/hooks/tenantUserManagedRoomNumberLimit';
-import { tenantRoomLimit } from '../../src/hooks/tenantUserRoomLimit';
 import { roleIdTenantCheck } from '../../src/hooks/roleIdTenantCheck';
 import { tenantDefault } from '../../src/hooks/tenantDefault';
 import { isInSameTenantAndTenantOwnerOrAdmin } from '../../src/hooks/isInSameTenantAndTenantOwnerOrAdmin';
@@ -28,9 +25,6 @@ describe('refusals answer with their status', () => {
 		[ 'isTenantAdmin, nobody signed in', isTenantAdmin, external(), 401, /not logged in/ ],
 		[ 'checkTenantAdminOrGroupMemberOnDelete, nobody signed in', checkTenantAdminOrGroupMemberOnDelete, external(), 401, /not logged in/ ],
 		[ 'filterByRoomOwnership, nobody signed in', filterByRoomOwnership as unknown as Hook, external(), 401, /not authenticated/ ],
-		[ 'tenantManagerManagedRoomNumberLimit, nobody signed in', tenantManagerManagedRoomNumberLimit, external(), 401, /not logged in/ ],
-		[ 'tenantUserManagedRoomNumberLimit, nobody signed in', tenantUserManagedRoomNumberLimit, external(), 401, /not logged in/ ],
-		[ 'tenantRoomLimit, nobody signed in', tenantRoomLimit, external(), 401, /not logged in/ ],
 		[ 'roleIdTenantCheck, nobody signed in', roleIdTenantCheck, external(), 401, /not logged in/ ],
 		[ 'tenantDefault, nobody signed in', tenantDefault, external(), 401, /not logged in/ ],
 		[ 'adminOnly', adminOnly, external({ user }), 403, /only allowed for administrators/ ],

@@ -24,10 +24,8 @@ import { addRoomOwner } from '../../hooks/addRoomOwner';
 import { iff } from 'feathers-hooks-common';
 import { notSuperAdmin } from '../../hooks/notSuperAdmin';
 import filterByRoomOwnership from '../../hooks/filterByRoomOwnership';
-import { tenantUserManagedRoomNumberLimit } from '../../hooks/tenantUserManagedRoomNumberLimit';
-import { tenantRoomLimit } from '../../hooks/tenantUserRoomLimit';
-import { notTenantManager } from '../../hooks/notTenantManager';
-import { tenantManagerManagedRoomNumberLimit } from '../../hooks/managerManagedRoomNumberLimit';
+import { roomLimits } from '../../hooks/roomLimits';
+import { transaction } from '@feathersjs/knex';
 import { notInSameTenantByContextId } from '../../hooks/notSameTenant';
 import { rememberMeetingsOnly, resendInvitesOnMeetingsOnlyChange } from '../../hooks/meetingsOnlyChange';
 import { referencesInCallerTenant } from '../../hooks/referencesInCallerTenant';
@@ -63,10 +61,6 @@ export const room = (app: Application) => {
 				iff(notSuperAdmin(), filterByRoomOwnership)
 			],
 			create: [
-				iff(notSuperAdmin(), iff(notTenantManager(), tenantUserManagedRoomNumberLimit)), // limits all room count for user under a tenant
-				iff(notSuperAdmin(), iff(!notTenantManager(), tenantManagerManagedRoomNumberLimit)), // limits all room count for tenant admin user under a tenant
-				iff(notSuperAdmin(), tenantRoomLimit), // limits all room count under a tenant
-
 				iff(
 					notSuperAdmin(),
 					// non-superadmin branch
@@ -77,7 +71,12 @@ export const room = (app: Application) => {
 					// superadmin branch
 					schemaHooks.validateData(roomDataSuperAdminValidator),
 					schemaHooks.resolveData(roomDataSuperAdminResolver)
-				)
+				),
+				// Last: inside the transaction only its own connection is used. A hook that took a
+				// second one would wait for the pool while holding the lock the others wait for.
+				transaction.start(),
+				// the tenant's room limits, for everyone but super admins (see roomLimits.ts)
+				iff(notSuperAdmin(), roomLimits)
 			],
 			patch: [
 				iff(notSuperAdmin(), isRoomOwnerOrAdmin),
@@ -95,11 +94,13 @@ export const room = (app: Application) => {
 		after: {
 			all: [],
 			get: [],
-			create: [ addRoomOwner ],
+			// The owner is added through another service, after the room is committed.
+			create: [ transaction.end(), addRoomOwner ],
 			patch: [ resendInvitesOnMeetingsOnlyChange ]
 		},
 		error: {
-			all: []
+			all: [],
+			create: [ transaction.rollback() ]
 		}
 	});
 };
