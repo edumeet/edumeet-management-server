@@ -1,0 +1,46 @@
+name: Tests
+
+# The test suite (migrations, then mocha) against PostgreSQL. config/test.json
+# is not in the repository; the database comes from NODE_CONFIG instead.
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: edumeet
+          POSTGRES_DB: edumeet_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      NODE_CONFIG: '{"postgresql":{"connection":"postgres://postgres:edumeet@localhost:5432/edumeet_test"}}'
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24.x
+    - run: corepack enable
+      env:
+        COREPACK_ENABLE_DOWNLOAD_PROMPT: 0
+    - run: yarn install --immutable
+    - run: yarn lint
+    - run: yarn test
