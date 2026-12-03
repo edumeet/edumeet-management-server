@@ -20,6 +20,7 @@ import { TenantFqdnService, getOptions } from './tenantFQDNs.class';
 import { tenantFqdnPath, tenantFqdnMethods } from './tenantFQDNs.shared';
 import { iff, preventChanges } from 'feathers-hooks-common';
 import { Forbidden } from '@feathersjs/errors';
+import type { HookContext, NextFunction } from '../../declarations';
 import { notSuperAdmin } from '../../hooks/notSuperAdmin';
 import { isTenantAdmin } from '../../hooks/isTenantAdmin';
 import { notInSameTenantByContextId } from '../../hooks/notSameTenant';
@@ -27,6 +28,34 @@ import { pinTenantToCaller } from '../../hooks/pinTenantToCaller';
 
 export * from './tenantFQDNs.class';
 export * from './tenantFQDNs.schema';
+
+// Client, room server and dashboard find the tenant of a host name before anyone signs in,
+// and they may send an old token with it. So a find for one exact host name is answered
+// for every caller, token or not, with only the row's id, host name and tenant. Any other
+// find, and every get, needs a valid token and is then limited to the caller's tenant;
+// without one the list of all tenants' host names would be open to anyone.
+const publicLookupKeys = [ 'fqdn', '$limit' ];
+
+export const isPublicLookup = (query: unknown): query is { fqdn: string } => {
+	if (!query || typeof query !== 'object' || Array.isArray(query)) return false;
+
+	const { fqdn } = query as Record<string, unknown>;
+
+	return typeof fqdn === 'string' && fqdn.length > 0 &&
+		Object.keys(query).every((key) => publicLookupKeys.includes(key));
+};
+
+const lookupOrAuthenticate = async (context: HookContext, next: NextFunction) => {
+	if (context.params.provider && context.method === 'find' && isPublicLookup(context.params.query)) {
+		// Built anew, so nothing else the caller sent reaches the database.
+		context.params.query = { fqdn: context.params.query.fqdn, $limit: 1, $select: [ 'id', 'fqdn', 'tenantId' ] };
+		context.params.publicLookup = true;
+
+		return next();
+	}
+
+	return authenticate('jwt')(context, next);
+};
 
 // A configure function that registers the service and its hooks via `app.configure`
 export const tenantFqdn = (app: Application) => {
@@ -44,8 +73,8 @@ export const tenantFqdn = (app: Application) => {
 				schemaHooks.resolveExternal(tenantFqdnExternalResolver),
 				schemaHooks.resolveResult(tenantFqdnResolver)
 			],
-			find: [],
-			get: [],
+			find: [ lookupOrAuthenticate ],
+			get: [ authenticate('jwt') ],
 			create: [ authenticate('jwt') ],
 			patch: [ authenticate('jwt') ],
 			remove: [ authenticate('jwt') ]
@@ -53,7 +82,9 @@ export const tenantFqdn = (app: Application) => {
 		before: {
 			all: [
 				schemaHooks.validateQuery(tenantFqdnQueryValidator),
-				iff(notSuperAdmin(), schemaHooks.resolveQuery(tenantFqdnUserQueryResolver)).else(schemaHooks.resolveQuery(tenantFqdnQueryResolver))
+				iff((context: HookContext) => !context.params.publicLookup && notSuperAdmin()(context),
+					schemaHooks.resolveQuery(tenantFqdnUserQueryResolver)
+				).else(schemaHooks.resolveQuery(tenantFqdnQueryResolver))
 			],
 			find: [],
 			get: [],

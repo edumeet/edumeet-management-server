@@ -1,5 +1,5 @@
 // // For more information about this file see https://dove.feathersjs.com/guides/cli/service.schemas.html
-import { resolve, virtual } from '@feathersjs/schema';
+import { resolve } from '@feathersjs/schema';
 import { Type, getValidator, querySyntax } from '@feathersjs/typebox';
 import type { Static } from '@feathersjs/typebox';
 
@@ -27,15 +27,9 @@ export const tenantFqdnDataSchema = Type.Pick(tenantFqdnSchema, [ 'fqdn', 'descr
 });
 export type TenantFqdnData = Static<typeof tenantFqdnDataSchema>
 export const tenantFqdnDataValidator = getValidator(tenantFqdnDataSchema, dataValidator);
-export const tenantFqdnDataResolver = resolve<TenantFqdn, HookContext>({
-	tenantId: virtual(async (tenantFqdn, context) => {
-		if (context.params.user && context.params.user.tenantId!=null) {
-			return context.params.user.tenantId;
-		} else {
-			return context.data.tenantId;
-		}
-	})
-});
+// Only a super admin creates host names (see the create hook), so the body's tenant is taken
+// as sent; tenant admins cannot get here.
+export const tenantFqdnDataResolver = resolve<TenantFqdn, HookContext>({});
 
 // Schema for updating existing entries
 export const tenantFqdnPatchSchema = Type.Partial(tenantFqdnDataSchema, {
