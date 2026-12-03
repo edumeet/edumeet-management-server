@@ -33,11 +33,14 @@ describe('errors that leave a service', () => {
 	const ownJson = Object.assign(new Error('own json'), { toJSON: () => ({ message: 'own json' }) });
 	const client = { provider: 'socketio' };
 	let fromDatabase: Error;
+	let tenantId: string | number;
 
 	const failure = (promise: Promise<unknown>) => promise.then(() => assert.fail('expected an error'), (error) => error);
 
 	before(async () => {
 		const tenant = await app.service('tenants').create({ name: marker, description: marker });
+
+		tenantId = tenant.id;
 
 		testApp.use(path, {
 			async find() {
@@ -55,8 +58,9 @@ describe('errors that leave a service', () => {
 		});
 	});
 
-	after(() => {
+	after(async () => {
 		testApp.unuse(path);
+		await app.service('tenants').remove(tenantId, { provider: undefined, query: {} });
 	});
 
 	it('gives a client a database driver error as a general error with the message only', async () => {
