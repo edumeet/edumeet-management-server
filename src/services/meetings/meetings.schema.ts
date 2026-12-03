@@ -8,6 +8,7 @@ import { dataValidator, queryValidator } from '../../validators';
 import { generateMeetingToken } from './meetingToken';
 import { MEETING_TIME_MAX, MEETING_TIME_MIN, RRULE_MAX_LENGTH, RRULE_PATTERN, isExpandableMeeting } from '../../invites/rrulePolicy';
 import { meetingTokenWindow } from '../../invites/meetingWindow';
+import { isSuperAdmin } from '../../hooks/accessDecision';
 
 export { RRULE_PATTERN };
 
@@ -44,12 +45,45 @@ export const meetingSchema = Type.Object(
 	{ $id: 'Meeting', additionalProperties: false }
 );
 export type Meeting = Static<typeof meetingSchema>
+
+// The rooms whose full data the caller may see in a meeting, once per request: every room for
+// internal calls, super admins and the tenant's admins and owners, else the rooms they own.
+const managedRooms = new WeakMap<object, Promise<'all' | Set<string>>>();
+const roomsManagedBy = (context: HookContext): Promise<'all' | Set<string>> => {
+	const { params } = context;
+	let rooms = managedRooms.get(params);
+
+	if (!rooms) {
+		rooms = (async () => {
+			const user = params.user;
+
+			if (!params.provider) return 'all' as const;
+			if (!user) return new Set<string>();
+			if (isSuperAdmin(user.roles) || user.tenantAdmin || user.tenantOwner) return 'all' as const;
+
+			const owned: Array<{ roomId: unknown }> = await context.app.get('postgresqlClient')('roomOwners')
+				.select('roomId')
+				.where({ userId: user.id });
+
+			return new Set(owned.map(({ roomId }) => String(roomId)));
+		})();
+		managedRooms.set(params, rooms);
+	}
+
+	return rooms;
+};
+
 export const meetingResolver = resolve<Meeting, HookContext>({
+	// The full room (with its owners and roles) for those who manage it; an attendee gets what
+	// the client shows of it, as rooms and roomUserRoles give them nothing.
 	room: virtual(async (meeting, context) => {
 		if (!meeting.roomId) return undefined;
 
 		try {
-			return await context.app.service('rooms').get(meeting.roomId);
+			const room = await context.app.service('rooms').get(meeting.roomId);
+			const managed = await roomsManagedBy(context);
+
+			return managed === 'all' || managed.has(String(meeting.roomId)) ? room : { id: room.id, name: room.name };
 		} catch {
 			return undefined;
 		}
