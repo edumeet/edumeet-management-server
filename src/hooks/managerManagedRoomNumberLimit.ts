@@ -1,9 +1,10 @@
+import { Forbidden, NotAuthenticated } from '@feathersjs/errors';
 import { HookContext } from '../declarations';
 
 export const tenantManagerManagedRoomNumberLimit = async (context: HookContext): Promise<void> => {
 	// If the user is not logged in, throw an error.
 	if (context.params.provider && !context.params.user)
-		throw new Error('You are not logged in');
+		throw new NotAuthenticated('You are not logged in');
     
 	// when creating check if user has less rooms than the limit
 	const defaultsService = context.app.service('defaults');
@@ -27,7 +28,7 @@ export const tenantManagerManagedRoomNumberLimit = async (context: HookContext):
 		limit.forEach((element) => {
 			if (element && element.managerManagedRoomNumberLimit)
 				if (element.managerManagedRoomNumberLimit < rooms.total)
-					throw new Error('Room limit reached! (for this user)');	
+					throw new Forbidden('Room limit reached! (for this user)');	
 		});
 		
 	}

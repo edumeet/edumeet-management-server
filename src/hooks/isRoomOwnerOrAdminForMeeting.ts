@@ -1,4 +1,4 @@
-import { BadRequest, NotFound } from '@feathersjs/errors';
+import { BadRequest, NotFound, Forbidden } from '@feathersjs/errors';
 import { HookContext } from '../declarations';
 import { strictId } from './strictId';
 import { isSuperAdmin } from './accessDecision';
@@ -76,7 +76,7 @@ const resolveRoomIds = async (context: HookContext, path: MeetingPath): Promise<
 	// A patch or remove without an id would reach rows by the query, which this does not
 	// check when the body names a parent. The services allow no such calls today.
 	if ((context.method === 'patch' || context.method === 'remove') && (context.id === undefined || context.id === null))
-		throw new Error('Only one row at a time');
+		throw new BadRequest('Only one row at a time');
 
 	const parentKey = { meetings: 'roomId', meetingAttendees: 'meetingId', meetingOccurrenceRsvps: 'meetingAttendeeId' }[path];
 	const roomsOfSelf = { meetings: roomsOfMeetings, meetingAttendees: roomsOfAttendees, meetingOccurrenceRsvps: roomsOfRsvps }[path];
@@ -111,7 +111,7 @@ const assertRoomAccess = async (context: HookContext, roomIds: string[]): Promis
 
 		// A room without a tenant is no tenant's: it used to pass for the admins of all.
 		if (rooms.some(({ tenantId }) => String(tenantId ?? '') !== String(user.tenantId ?? '')))
-			throw new Error('You are not an owner of this room');
+			throw new Forbidden('You are not an owner of this room');
 
 		return;
 	}
@@ -122,7 +122,7 @@ const assertRoomAccess = async (context: HookContext, roomIds: string[]): Promis
 	const ownedIds = new Set(owned.map(({ roomId }) => String(roomId)));
 
 	if (ids.some((id) => !ownedIds.has(String(id))))
-		throw new Error('You are not an owner of this room');
+		throw new Forbidden('You are not an owner of this room');
 
 	// A super admin belongs to no tenant and keeps the rooms they own.
 	if (isSuperAdmin(user.roles)) return;
@@ -133,7 +133,7 @@ const assertRoomAccess = async (context: HookContext, roomIds: string[]): Promis
 		.whereIn('id', ids);
 
 	if (rooms.some(({ tenantId }) => String(tenantId ?? '') !== String(user.tenantId ?? '')))
-		throw new Error('You are not an owner of this room');
+		throw new Forbidden('You are not an owner of this room');
 };
 
 export const isRoomOwnerOrAdminForMeeting = async (context: HookContext): Promise<void> => {
@@ -144,7 +144,7 @@ export const isRoomOwnerOrAdminForMeeting = async (context: HookContext): Promis
 	if (roomIds.length === 0) {
 		// find-all with no roomId is allowed; the query resolver scopes to tenant
 		if (context.method === 'find') return;
-		throw new Error('No room id provided');
+		throw new BadRequest('No room id provided');
 	}
 
 	await assertRoomAccess(context, roomIds);
@@ -156,7 +156,7 @@ export const isRoomOwnerOrAdminForMeetingAttendee = async (context: HookContext)
 	const roomIds = await resolveRoomIds(context, 'meetingAttendees');
 
 	if (roomIds.length === 0)
-		throw new Error('meetingId required');
+		throw new BadRequest('meetingId required');
 
 	await assertRoomAccess(context, roomIds);
 };
@@ -167,7 +167,7 @@ export const isRoomOwnerOrAdminForMeetingOccurrenceRsvp = async (context: HookCo
 	const roomIds = await resolveRoomIds(context, 'meetingOccurrenceRsvps');
 
 	if (roomIds.length === 0)
-		throw new Error('meetingAttendeeId required');
+		throw new BadRequest('meetingAttendeeId required');
 
 	await assertRoomAccess(context, roomIds);
 };

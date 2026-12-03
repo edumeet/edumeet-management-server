@@ -1,3 +1,4 @@
+import { BadRequest, Forbidden } from '@feathersjs/errors';
 import { HookContext } from '../declarations';
 
 // Make a feathers hook that checks if the user is the owner or admin of the tenant.
@@ -15,7 +16,7 @@ export const isInSameTenantAndTenantOwnerOrAdmin = async (context: HookContext):
 		tenantId = String(context.id);
 
 	if (!tenantId)
-		throw new Error('No tenantId provided');
+		throw new BadRequest('No tenantId provided');
 
 	// If the user is not the owner of the tenant, throw an error.
 	const o = await context.app.service('tenantOwners').find({
@@ -34,5 +35,5 @@ export const isInSameTenantAndTenantOwnerOrAdmin = async (context: HookContext):
 	});
 
 	if (o.total === 0 && a.total === 0)
-		throw new Error('You are not an owner or admin of this tenant');
+		throw new Forbidden('You are not an owner or admin of this tenant');
 };

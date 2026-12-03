@@ -1,3 +1,4 @@
+import { NotAuthenticated } from '@feathersjs/errors';
 import { HookContext } from '@feathersjs/feathers';
 
 const filterByRoomOwnership = async (context: HookContext): Promise<void> => {
@@ -7,7 +8,7 @@ const filterByRoomOwnership = async (context: HookContext): Promise<void> => {
 	const userId = params.user?.id;
 
 	if (!userId) {
-		throw new Error('User is not authenticated.');
+		throw new NotAuthenticated('User is not authenticated.');
 	}
 	// Tenant admins/owners normally see all rooms in their tenant.
 	// When ownedOnly is set (e.g. landing page "My Rooms" dropdown),
