@@ -419,11 +419,11 @@
 				"x-feathers-method": "patch",
 				"x-access": {
 					"superAdmin": "Any field of any tenant.",
-					"tenantAdmin": "Any field of their own tenant.",
+					"tenantAdmin": "Their own tenant, any field but `allowedMediaNodeRegions`.",
 					"roomOwner": "None.",
 					"user": "None."
 				},
-				"description": "Changes the fields that are sent.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Any field of any tenant. |\n| Tenant admin or owner | Any field of their own tenant. |\n| Room owner | None. |\n| Other user of the tenant | None. |",
+				"description": "Changes the fields that are sent.\n\nOnly a super admin changes `allowedMediaNodeRegions`. A tenant admin may send it unchanged (the admin UI sends\nit with every save); the order does not matter, and empty is the same as not set.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Any field of any tenant. |\n| Tenant admin or owner | Their own tenant, any field but `allowedMediaNodeRegions`. |\n| Room owner | None. |\n| Other user of the tenant | None. |",
 				"parameters": [
 					{
 						"name": "id",
@@ -476,7 +476,7 @@
 						}
 					},
 					"403": {
-						"description": "The caller is not a tenant admin or owner (\"Not a tenant admin\"), or names another tenant (\"You can only modify your own tenant.\").",
+						"description": "The caller is not a tenant admin or owner (\"Not a tenant admin\"), names another tenant (\"You can only modify your own tenant.\"), or is no super admin and changes `allowedMediaNodeRegions` (\"Only a super admin can change the media node regions.\"). Nothing is changed then.",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -2966,7 +2966,7 @@
 						"type": "boolean"
 					},
 					"allowedMediaNodeRegions": {
-						"description": "The media node regions the tenant's rooms may use. Empty or not set: the room server's own setting, by default any region.",
+						"description": "The media node regions the tenant's rooms may use. Empty or not set: the room server's own setting, by default any region. Set by a super admin.",
 						"type": "array",
 						"items": {
 							"type": "string"
@@ -3039,7 +3039,7 @@
 						"type": "boolean"
 					},
 					"allowedMediaNodeRegions": {
-						"description": "The media node regions the tenant's rooms may use. Empty or not set: the room server's own setting, by default any region.",
+						"description": "The media node regions the tenant's rooms may use. Empty or not set: the room server's own setting, by default any region. Set by a super admin.",
 						"type": "array",
 						"items": {
 							"type": "string"
@@ -3111,7 +3111,7 @@
 						"type": "boolean"
 					},
 					"allowedMediaNodeRegions": {
-						"description": "The media node regions the tenant's rooms may use. Empty or not set: the room server's own setting, by default any region.",
+						"description": "The media node regions the tenant's rooms may use. Empty or not set: the room server's own setting, by default any region. Set by a super admin.",
 						"type": "array",
 						"items": {
 							"type": "string"
