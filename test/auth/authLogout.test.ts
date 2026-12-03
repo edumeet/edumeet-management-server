@@ -12,7 +12,7 @@ const port = app.get('port');
 const appUrl = `http://${app.get('host')}:${port}`;
 const stamp = `logoutclose-${Date.now()}`;
 
-const idp = (over: { redirect_uri?: string } = {}) => ({
+const idp = (over: { redirect_uri?: string; end_session_endpoint?: string } = {}) => ({
 	key: 'client',
 	secret: 's1',
 	authorize_url: 'https://idp.example/auth',
@@ -40,13 +40,15 @@ describe('logout through the identity provider', () => {
 	before(async () => {
 		const rows: Record<string, ReturnType<typeof idp>> = {
 			withRedirect: idp({ redirect_uri: 'https://tenant.example.edu/mgmt/oauth/tenant/callback' }),
-			withoutRedirect: idp()
+			withoutRedirect: idp(),
+			withoutEndSession: idp({ end_session_endpoint: '' })
 		};
 
 		for (const [ name, row ] of Object.entries(rows)) {
 			tenants[name] = Number((await app.service('tenants').create({ name: `${stamp}-${name}`, description: name }, internal)).id);
 			await app.service('tenantOAuths').create({ tenantId: tenants[name], ...row }, internal);
 		}
+		tenants.withoutOAuth = Number((await app.service('tenants').create({ name: `${stamp}-withoutOAuth`, description: 'no OAuth' }, internal)).id);
 		await app.listen(port);
 	});
 
@@ -71,6 +73,17 @@ describe('logout through the identity provider', () => {
 
 		assert.strictEqual(location.searchParams.get('post_logout_redirect_uri'), expected);
 		assert.ok(/^https?:\/\//.test(expected));
+	});
+
+	// Without a provider logout the browser goes to the close page itself. It is at this server
+	// already, so the relative address stays: the configured origin is not needed there.
+	it('without a provider logout, or without OAuth, sends the browser to the relative close page', async () => {
+		for (const tenantId of [ tenants.withoutEndSession, tenants.withoutOAuth ]) {
+			const res = await axios.get(`${appUrl}/auth/logout`, { params: { tenantId }, maxRedirects: 0, validateStatus: () => true });
+
+			assert.strictEqual(res.status, 302);
+			assert.strictEqual(res.headers.location, '/auth/logout-close');
+		}
 	});
 
 	it('does not take the address from the Host header of the request', async () => {

@@ -19,12 +19,20 @@ function originOf(url: string | undefined): string | undefined {
 	}
 }
 
+// The close page on the origin of the tenant's redirect_uri; without one, relative: the browser
+// is at this server already.
+function closeUrlFor(row: RedirectUriSource | undefined): string {
+	const origin = originOf(row?.redirect_uri);
+
+	return origin ? `${origin}/auth/logout-close` : '/auth/logout-close';
+}
+
 // Where the identity provider sends the browser after its logout. It has to be absolute
 // (RP-Initiated Logout 1.0): a provider that compares it with its list of allowed addresses
 // refuses a relative one. Without a redirect_uri of its own the tenant signs in through
 // <MGMT_URL>/oauth/tenant/callback, so its users come back to that origin. Never taken from
 // the request, whose Host the sender chooses.
-function closeUrlFor(app: Application, row: RedirectUriSource | undefined): string {
+function postLogoutUrlFor(app: Application, row: RedirectUriSource | undefined): string {
 	const origin = originOf(row?.redirect_uri) ?? originOf(tenantCallbackUrl(app));
 
 	return origin ? `${origin}/auth/logout-close` : '/auth/logout-close';
@@ -62,7 +70,7 @@ export const authLogout = () => {
 			? res[0]
 			: res.data?.[0];
 
-		const closeUrl = closeUrlFor(app, row);
+		const closeUrl = closeUrlFor(row);
 
 		const endSessionEndpoint = row?.end_session_endpoint;
 
@@ -74,7 +82,7 @@ export const authLogout = () => {
 
 		const url = new URL(endSessionEndpoint);
 
-		url.searchParams.set('post_logout_redirect_uri', closeUrl);
+		url.searchParams.set('post_logout_redirect_uri', postLogoutUrlFor(app, row));
 
 		if (row?.key) {
 			url.searchParams.set('client_id', row.key);
