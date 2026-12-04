@@ -86,6 +86,26 @@ describe('logout through the identity provider', () => {
 		}
 	});
 
+	it('answers 400, not 500, for a tenantId that is missing or not a positive integer', async () => {
+		const cases: Array<[string, string]> = [
+			[ '', 'tenantId is required' ],
+			[ 'tenantId=', 'tenantId is required' ],
+			[ 'tenantId=1.5', 'tenantId must be a positive integer' ],
+			[ 'tenantId=abc', 'tenantId must be a positive integer' ],
+			[ 'tenantId=0', 'tenantId must be a positive integer' ],
+			[ 'tenantId=-1', 'tenantId must be a positive integer' ],
+			[ 'tenantId=1e3', 'tenantId must be a positive integer' ],
+			[ 'tenantId=99999999999999999999', 'tenantId must be a positive integer' ],
+			[ 'tenantId=1&tenantId=2', 'tenantId must be a positive integer' ]
+		];
+
+		for (const [ query, message ] of cases) {
+			const res = await axios.get(`${appUrl}/auth/logout?${query}`, { maxRedirects: 0, validateStatus: () => true });
+
+			assert.deepStrictEqual([ res.status, res.data ], [ 400, message ], query);
+		}
+	});
+
 	it('does not take the address from the Host header of the request', async () => {
 		const res = await axios.get(`${appUrl}/auth/logout`, {
 			params: { tenantId: tenants.withoutRedirect },
