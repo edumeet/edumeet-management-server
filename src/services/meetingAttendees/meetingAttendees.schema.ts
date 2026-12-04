@@ -10,18 +10,18 @@ export const Partstat = StringEnum([ 'NEEDS-ACTION', 'ACCEPTED', 'DECLINED', 'TE
 
 export const meetingAttendeeSchema = Type.Object(
 	{
-		id: Type.Integer(),
-		meetingId: Type.Integer(),
-		userId: Type.Optional(Type.Integer()),
-		email: Type.String({ format: 'email', maxLength: 254 }),
-		name: Type.Optional(Type.String({ maxLength: 200 })),
-		partstat: Partstat,
-		rsvpToken: Type.String(),
-		lastNotifiedSequence: Type.Number(),
-		replyDtstamp: Type.Optional(Type.Union([ Type.Number(), Type.Null() ])),
-		replySequence: Type.Optional(Type.Union([ Type.Number(), Type.Null() ])),
-		createdAt: Type.Number(),
-		updatedAt: Type.Number(),
+		id: Type.Integer({ description: 'Id of the entry, assigned by the server.' }),
+		meetingId: Type.Integer({ description: 'The meeting.' }),
+		userId: Type.Optional(Type.Integer({ description: 'The user, when the attendee is a user of the tenant. Unset for someone invited by address only.' })),
+		email: Type.String({ format: 'email', maxLength: 254, description: 'Where the invitation goes. Stored in lower case; once per meeting.' }),
+		name: Type.Optional(Type.String({ maxLength: 200, description: 'Name shown in the invitation.' })),
+		partstat: { ...Partstat, description: 'The attendee\'s answer: `NEEDS-ACTION` until they reply. A reply by mail sets it when the tenant\'s invitation settings include a mailbox (IMAP). For a recurring meeting, answers for single occurrences are in `meetingOccurrenceRsvps`.' },
+		rsvpToken: Type.String({ description: 'Kept by the server, never sent.' }),
+		lastNotifiedSequence: Type.Number({ description: 'The meeting `sequence` the attendee last got an invitation or update for; -1 before the first.' }),
+		replyDtstamp: Type.Optional(Type.Union([ Type.Number(), Type.Null() ], { description: 'Time stamp (DTSTAMP) of the last reply read, in milliseconds since 1970-01-01 UTC. An older reply is ignored.' })),
+		replySequence: Type.Optional(Type.Union([ Type.Number(), Type.Null() ], { description: 'The meeting `sequence` the last reply was for.' })),
+		createdAt: Type.Number({ description: 'Creation time, in milliseconds since 1970-01-01 UTC. Set by the server.' }),
+		updatedAt: Type.Number({ description: 'Time of the last change, in milliseconds since 1970-01-01 UTC. Set by the server.' }),
 	},
 	{ $id: 'MeetingAttendee', additionalProperties: false }
 );

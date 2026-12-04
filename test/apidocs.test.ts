@@ -5,7 +5,7 @@ import { getServiceOptions } from '@feathersjs/feathers';
 
 import { app } from '../src/app';
 import { documentedServices } from '../src/apidocs/registry';
-import { hiddenFields } from '../src/apidocs/openapi';
+import { docProblems, hiddenFields } from '../src/apidocs/openapi';
 import { API_DOCS_DIR, generateApiDocs } from '../src/scripts/apidocs';
 
 // Services that are reachable from outside but not in the API reference yet. Remove a service
@@ -17,11 +17,7 @@ const NOT_DOCUMENTED_YET = [
 	'oauth/:provider/callback',
 	'bot-providers',
 	'bot-verify',
-	'invite-server-status',
 	'invite-tests',
-	'meeting-activity',
-	'meetingAttendees',
-	'meetingOccurrenceRsvps',
 	'meetings',
 	'rules',
 	'tenantBotCredentials',
@@ -69,6 +65,14 @@ describe('API reference (docs/api)', () => {
 
 		assert.deepStrictEqual(await hiddenFields(tenantOAuths!), [ 'key', 'secret' ]);
 		assert.deepStrictEqual(await hiddenFields(rooms!), []);
+	});
+
+	it('needs its own response for every method of a service that has no result schema', () => {
+		const activity = documentedServices.find((doc) => doc.path === 'meeting-activity')!;
+		const withoutResponse = { ...activity, methodDocs: { create: { ...activity.methodDocs.create!, response: undefined } } };
+
+		assert.deepStrictEqual(docProblems(activity), []);
+		assert.deepStrictEqual(docProblems(withoutResponse), [ 'meeting-activity.create has no response: the service has no result schema' ]);
 	});
 
 	// The reference says a request needs an access token unless the method's access table has a

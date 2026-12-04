@@ -94,7 +94,7 @@ const sampleValue = (schema: Json): unknown => {
  * needs one throws, and then its service cannot be documented this way yet.
  */
 export const hiddenFields = async (doc: ServiceDoc): Promise<string[]> => {
-	if (!doc.externalResolver) return [];
+	if (!doc.externalResolver || !doc.schemas.result) return [];
 
 	const properties = plain(doc.schemas.result).properties as Record<string, Json>;
 	const sample = Object.fromEntries(Object.entries(properties).map(([ key, schema ]) => [ key, sampleValue(schema) ]));
@@ -103,11 +103,11 @@ export const hiddenFields = async (doc: ServiceDoc): Promise<string[]> => {
 	return Object.keys(properties).filter((key) => resolved[key] === undefined);
 };
 
-const responseSchemaName = (doc: ServiceDoc) => plain(doc.schemas.result).$id as string;
+const responseSchemaName = (doc: ServiceDoc) => plain(doc.schemas.result as TObject).$id as string;
 
 /** The result schema as clients receive it. */
 const responseComponent = (doc: ServiceDoc, hidden: string[]): Json => {
-	const schema = component(doc.schemas.result);
+	const schema = component(doc.schemas.result as TObject);
 
 	for (const key of hidden) delete schema.properties[key];
 	if (schema.required) schema.required = schema.required.filter((key: string) => !hidden.includes(key));
@@ -143,6 +143,8 @@ const pageOf = (name: string) => ({
 
 /** Query parameters for find, from the query schema's top-level properties. */
 const queryParameters = (doc: ServiceDoc): Json[] => {
+	if (!doc.schemas.query) return [];
+
 	const properties = plain(doc.schemas.query).properties as Record<string, Json>;
 	const params: Json[] = [];
 
@@ -193,12 +195,20 @@ const responses = (method: MethodDoc, ok: Json): Json => {
 	return out;
 };
 
+/** The successful answer: the method's own `response`, or the given default. */
+const success = (docs: MethodDoc, status: number, description: string, schema: () => Json): Json => {
+	if (!docs.response) return { [status]: { description, content: { 'application/json': { schema: schema() } } } };
+
+	const { status: own, description: text, schema: body } = docs.response;
+
+	return { [own]: { description: text, ...(body ? { content: { 'application/json': { schema: ref(plain(body).$id) } } } : {}) } };
+};
+
 const bodyVariants = (create: TObject | BodyVariant[]): BodyVariant[] =>
 	(Array.isArray(create) ? create : [ { schema: create, for: '' } ]);
 
 const operations = (doc: ServiceDoc, method: ServiceMethod, docs: MethodDoc): { path: string, verb: string, op: Json } => {
-	const name = responseSchemaName(doc);
-	const one = { description: 'The entry.', content: { 'application/json': { schema: ref(name) } } };
+	const name = () => responseSchemaName(doc);
 	const idParam = { name: 'id', in: 'path', required: true, schema: { type: 'integer' } };
 	const base = {
 		tags: [ doc.title ],
@@ -218,13 +228,13 @@ const operations = (doc: ServiceDoc, method: ServiceMethod, docs: MethodDoc): { 
 					...base,
 					description: describe(docs),
 					parameters: queryParameters(doc),
-					responses: responses(docs, { 200: { description: 'One page of entries.', content: { 'application/json': { schema: pageOf(name) } } } })
+					responses: responses(docs, success(docs, 200, 'One page of entries.', () => pageOf(name())))
 				} };
 		case 'get':
 			return { path: `/${doc.path}/{id}`,
 				verb: 'get',
 				op: {
-					...base, description: describe(docs), parameters: [ idParam ], responses: responses(docs, { 200: one })
+					...base, description: describe(docs), parameters: [ idParam ], responses: responses(docs, success(docs, 200, 'The entry.', () => ref(name())))
 				} };
 		case 'create': {
 			const variants = bodyVariants(doc.schemas.create as TObject | BodyVariant[]);
@@ -239,7 +249,7 @@ const operations = (doc: ServiceDoc, method: ServiceMethod, docs: MethodDoc): { 
 					...base,
 					description: describe(docs, who),
 					requestBody: { required: true, content: { 'application/json': { schema: schemas.length > 1 ? { anyOf: schemas } : schemas[0] } } },
-					responses: responses(docs, { 201: { description: 'The new entry.', content: { 'application/json': { schema: ref(name) } } } })
+					responses: responses(docs, success(docs, 201, 'The new entry.', () => ref(name())))
 				} };
 		}
 		case 'patch':
@@ -250,7 +260,7 @@ const operations = (doc: ServiceDoc, method: ServiceMethod, docs: MethodDoc): { 
 					description: describe(docs),
 					parameters: [ idParam ],
 					requestBody: { required: true, content: { 'application/json': { schema: ref(plain(doc.schemas.patch as TObject).$id) } } },
-					responses: responses(docs, { 200: { description: 'The changed entry.', content: { 'application/json': { schema: ref(name) } } } })
+					responses: responses(docs, success(docs, 200, 'The changed entry.', () => ref(name())))
 				} };
 		case 'remove':
 			return { path: `/${doc.path}/{id}`,
@@ -259,7 +269,7 @@ const operations = (doc: ServiceDoc, method: ServiceMethod, docs: MethodDoc): { 
 					...base,
 					description: describe(docs),
 					parameters: [ idParam ],
-					responses: responses(docs, { 200: { description: 'The deleted entry.', content: { 'application/json': { schema: ref(name) } } } })
+					responses: responses(docs, success(docs, 200, 'The deleted entry.', () => ref(name())))
 				} };
 		default:
 			throw new Error(`${doc.path}: no REST mapping for method ${method}`);
@@ -274,7 +284,10 @@ export const docProblems = (doc: ServiceDoc): string[] => {
 		const docs = doc.methodDocs[method];
 
 		if (!docs) problems.push(`${doc.path}.${method} has no documentation`);
-		else for (const caller of callers) if (!docs.access[caller]) problems.push(`${doc.path}.${method} does not say what a ${callerTitles[caller]} may do`);
+		else {
+			for (const caller of callers) if (!docs.access[caller]) problems.push(`${doc.path}.${method} does not say what a ${callerTitles[caller]} may do`);
+			if (!doc.schemas.result && !docs.response) problems.push(`${doc.path}.${method} has no response: the service has no result schema`);
+		}
 	}
 	for (const method of Object.keys(doc.methodDocs)) {
 		if (!doc.methods.includes(method as ServiceMethod)) problems.push(`${doc.path}.${method} is documented but not exposed`);
@@ -303,12 +316,15 @@ export const buildOpenApi = async ({ intro, version, services, referenced }: Bui
 	};
 
 	for (const doc of services) {
-		schemas[responseSchemaName(doc)] = responseComponent(doc, await hiddenFields(doc));
+		if (doc.schemas.result) schemas[responseSchemaName(doc)] = responseComponent(doc, await hiddenFields(doc));
 		if (doc.schemas.create) bodyVariants(doc.schemas.create).forEach((v) => add(v.schema));
 		if (doc.schemas.patch) add(doc.schemas.patch);
 
 		for (const method of doc.methods) {
-			const { path, verb, op } = operations(doc, method, doc.methodDocs[method] as MethodDoc);
+			const docs = doc.methodDocs[method] as MethodDoc;
+			const { path, verb, op } = operations(doc, method, docs);
+
+			if (docs.response?.schema) add(docs.response.schema);
 
 			paths[path] = { ...paths[path], [verb]: op };
 		}
