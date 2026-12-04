@@ -3,6 +3,8 @@ The management server keeps eduMEET's tenants, users, rooms, roles and meetings.
 This reference lists each service with its fields, the requests it accepts and **who may call it**. The rules about who may call a method are in the "Access" table of each operation.
 
 > Work in progress: only some services are documented so far.
+>
+> The reference describes the management server's `main` branch, so it can be ahead of the latest release.
 
 ## Signing in
 
@@ -62,7 +64,7 @@ Ids and times (`createdAt`, `updatedAt`) are 64-bit integers in the database and
 | `$select[]=id&$select[]=name` | return only these fields |
 | `$limit=50&$skip=50` | page size and offset (default and maximum page size depend on the server configuration: 100 and 1000 in edumeet-docker) |
 
-Only the fields listed for a service can be filtered on.
+Only the fields listed for a service can be filtered on. A query field or operator the service does not know is dropped without an error, so a mistyped filter (`nmae=lobby`, `id[$gtt]=100`) returns the list as if it were not there.
 
 ## Errors
 
