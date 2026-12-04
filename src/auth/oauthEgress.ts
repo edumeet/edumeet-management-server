@@ -128,25 +128,27 @@ export const lockOAuthAddresses = async (context: HookContext): Promise<HookCont
 type LookupCallback = (err: NodeJS.ErrnoException | null, address?: string | dns.LookupAddress[], family?: number) => void;
 
 /**
- * dns.lookup for the requests to the identity providers: an address of the server's own
- * networks is never returned, unless the operator allows the host. Node does not call it for
- * an IP address in the URL; those are refused when stored and when loaded.
+ * A dns.lookup that never returns an address of the server's own networks, unless
+ * `allowed` says yes for the host. For the lookup option of net, tls and https. Node does
+ * not call it for an IP address, so the caller checks those itself.
  */
-export const oauthLookup = (app: Application) =>
+// eslint-disable-next-line no-unused-vars
+export const publicOnlyLookup = (allowed: (host: string) => boolean) =>
 	(hostname: string, options: dns.LookupOptions | number, callback: LookupCallback): void => {
 		const opts: dns.LookupOptions = typeof options === 'number' ? { family: options } : (options ?? {});
 
 		dns.lookup(hostname, { ...opts, all: true }, (err, addresses) => {
 			if (err) return callback(err);
 
-			const usable = privateHosts(app).has(hostname.toLowerCase())
+			const usable = allowed(hostname.toLowerCase())
 				? addresses
 				: addresses.filter((a) => !isOwnNetworkAddress(a.address));
 
 			if (usable.length === 0) {
-				const refused: NodeJS.ErrnoException = new Error(`${hostname} resolves only to private or local addresses`);
+				const refused: NodeJS.ErrnoException & { ownNetwork?: boolean } = new Error(`${hostname} resolves only to private or local addresses`);
 
 				refused.code = 'ENOTFOUND';
+				refused.ownNetwork = true;
 
 				return callback(refused);
 			}
@@ -156,6 +158,13 @@ export const oauthLookup = (app: Application) =>
 			callback(null, usable[0].address, usable[0].family);
 		});
 	};
+
+/**
+ * dns.lookup for the requests to the identity providers: an address of the server's own
+ * networks is never returned, unless the operator allows the host. IP addresses in the URL
+ * are refused when stored and when loaded.
+ */
+export const oauthLookup = (app: Application) => publicOnlyLookup((host) => privateHosts(app).has(host));
 
 // eslint-disable-next-line no-unused-vars, @typescript-eslint/no-require-imports
 const grant = require('grant/lib/grant') as (options: { config: unknown, request: Record<string, unknown> }) => unknown;

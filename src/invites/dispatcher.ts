@@ -3,7 +3,7 @@ import type { Application, HookContext } from '../declarations';
 import type { Meeting } from '../services/meetings/meetings.schema';
 import type { MeetingAttendee } from '../services/meetingAttendees/meetingAttendees.schema';
 import type { TenantInviteConfig } from '../services/tenantInviteConfigs/tenantInviteConfigs.schema';
-import { sendInviteEmail } from './sender';
+import { mailboxKey, sendInviteEmail } from './sender';
 import { isMeetingOver, MeetingWindow } from './meetingWindow';
 import { logger } from '../logger';
 
@@ -41,11 +41,8 @@ export const createSendQueue = (concurrency: number) => {
 
 const sendQueues = new Map<string, ReturnType<typeof createSendQueue>>();
 
-export const sendThroughMailbox = async <T>(
-	cfg: Pick<TenantInviteConfig, 'smtpHost' | 'smtpPort' | 'smtpUser'>,
-	task: () => Promise<T>
-): Promise<T> => {
-	const key = [ cfg.smtpHost, cfg.smtpPort, cfg.smtpUser ].join(':');
+// Keyed like the transporter (mailboxKey): the same server, account and password.
+export const sendThroughMailbox = async <T>(key: string, task: () => Promise<T>): Promise<T> => {
 	let queue = sendQueues.get(key);
 
 	if (!queue) {
@@ -178,7 +175,9 @@ const runDispatch = async (app: Application, meetingId: number): Promise<void> =
 		// Through the queue of the tenant's mailbox: each message (ICS, text and HTML, each with
 		// the whole guest list) is built only when it is about to be sent, so memory does not grow
 		// with the square of the guest list, nor with the number of meetings dispatching at once.
-		await Promise.all(toNotify.map((a) => sendThroughMailbox(tenantConfig, () => sendInviteEmail(app, {
+		const mailbox = mailboxKey(app, tenantConfig);
+
+		await Promise.all(toNotify.map((a) => sendThroughMailbox(mailbox, () => sendInviteEmail(app, {
 			method,
 			meeting,
 			attendee: a,
