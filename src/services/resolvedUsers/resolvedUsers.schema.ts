@@ -8,9 +8,9 @@ import { dataValidator, queryValidator } from '../../validators';
 // Main data model schema
 export const resolvedUserSchema = Type.Object(
 	{
-		id: Type.Integer(),
-		userId: Type.Integer(),
-		resolvedUserId: Type.Integer(),
+		id: Type.Integer({ description: 'Id of the entry, assigned by the server.' }),
+		userId: Type.Integer({ description: 'The user who looked the other one up; set by the server.' }),
+		resolvedUserId: Type.Integer({ description: 'The user whose name and e-mail address they may see.' }),
 	},
 	{ $id: 'ResolvedUser', additionalProperties: false }
 );

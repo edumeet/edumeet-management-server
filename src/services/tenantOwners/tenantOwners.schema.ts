@@ -9,9 +9,9 @@ import { dataValidator, queryValidator } from '../../validators';
 // Main data model schema
 export const tenantOwnerSchema = Type.Object(
 	{
-		id: Type.Integer(),
-		tenantId: Type.Integer(),
-		userId: Type.Integer(),
+		id: Type.Integer({ description: 'Id of the entry, assigned by the server.' }),
+		tenantId: Type.Integer({ description: 'The tenant.' }),
+		userId: Type.Integer({ description: 'The user who is an owner of the tenant.' }),
 	},
 	{ $id: 'TenantOwner', additionalProperties: false }
 );

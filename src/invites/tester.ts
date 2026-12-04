@@ -1,3 +1,4 @@
+import { BadRequest, NotFound } from '@feathersjs/errors';
 import nodemailer from 'nodemailer';
 import { ImapFlow } from 'imapflow';
 import type { Application } from '../declarations';
@@ -24,7 +25,7 @@ const loadConfig = async (app: Application, tenantId: number): Promise<TenantInv
 	const list = Array.isArray(res) ? res : (res as { data: unknown[] }).data;
 	const cfg = (list as TenantInviteConfig[])[0];
 
-	if (!cfg) throw new Error('No invite config for this tenant');
+	if (!cfg) throw new NotFound('No invitation settings for this tenant');
 
 	return cfg;
 };
@@ -34,7 +35,7 @@ export const testInviteConfig = async (app: Application, tenantId: number): Prom
 	const invites = app.get('invites');
 
 	if (!invites?.encryptionKey)
-		throw new Error('invites.encryptionKey not configured');
+		throw new BadRequest('invites.encryptionKey is not configured on this server');
 
 	const result: TestResult = { smtp: { ok: false } };
 

@@ -5,39 +5,16 @@ import { getServiceOptions } from '@feathersjs/feathers';
 
 import { app } from '../src/app';
 import { documentedServices } from '../src/apidocs/registry';
-import { hiddenFields } from '../src/apidocs/openapi';
+import { buildOpenApi, docProblems, hiddenFields } from '../src/apidocs/openapi';
 import { API_DOCS_DIR, generateApiDocs } from '../src/scripts/apidocs';
 
 // Services that are reachable from outside but not in the API reference yet. Remove a service
 // from this list when it gets a <service>.docs.ts; the list may only shrink.
 const NOT_DOCUMENTED_YET = [
-	'authentication',
-	'token-refresh',
-	'oauth/:provider',
-	'oauth/:provider/callback',
 	'bot-providers',
-	'bot-verify',
-	'groups',
-	'groupUsers',
-	'invite-server-status',
 	'invite-tests',
-	'meeting-activity',
-	'meetingAttendees',
-	'meetingOccurrenceRsvps',
-	'meetings',
-	'permissions',
-	'resolvedUsers',
-	'rolePermissions',
-	'roles',
-	'roomGroupRoles',
-	'roomOwners',
-	'roomUserRoles',
-	'rules',
-	'tenantAdmins',
 	'tenantBotCredentials',
-	'tenantInviteConfigs',
-	'tenantOwners',
-	'users'
+	'tenantInviteConfigs'
 ];
 
 const externalMethods = (path: string): string[] => {
@@ -81,6 +58,77 @@ describe('API reference (docs/api)', () => {
 
 		assert.deepStrictEqual(await hiddenFields(tenantOAuths!), [ 'key', 'secret' ]);
 		assert.deepStrictEqual(await hiddenFields(rooms!), []);
+	});
+
+	it('keeps a field the resolver drops only for some values, given a sample with a usable value', async () => {
+		const meetings = documentedServices.find((doc) => doc.path === 'meetings')!;
+
+		assert.deepStrictEqual(await hiddenFields(meetings), [ 'lastActiveAt' ]);
+		assert.deepStrictEqual(await hiddenFields({ ...meetings, resolverSample: undefined }), [ 'rrule', 'lastActiveAt' ]);
+	});
+
+	it('needs its own response for every method of a service that has no result schema', () => {
+		const activity = documentedServices.find((doc) => doc.path === 'meeting-activity')!;
+		const withoutResponse = { ...activity, methodDocs: { create: { ...activity.methodDocs.create!, response: undefined } } };
+
+		assert.deepStrictEqual(docProblems(activity), []);
+		assert.deepStrictEqual(docProblems(withoutResponse), [ 'meeting-activity.create has no response: the service has no result schema' ]);
+	});
+
+	describe('services that are not tables', () => {
+		const byPath = (path: string) => documentedServices.find((doc) => doc.path === path)!;
+		const build = (services = documentedServices) => buildOpenApi({ intro: '', version: 'test', services, referenced: [] });
+
+		it('writes path parameters as {name} and needs a description for each', async () => {
+			const oauth = byPath('oauth/:provider');
+			const spec = await build();
+			const start = spec.paths['/oauth/{provider}'].get;
+
+			assert.ok(!('/oauth/:provider' in spec.paths));
+			assert.deepStrictEqual(start.parameters[0], { name: 'provider', in: 'path', required: true, description: oauth.pathParameters!.provider, schema: { type: 'string' } });
+			assert.ok(spec.paths['/oauth/{provider}/callback'].post);
+			assert.deepStrictEqual(spec.paths['/oauth/{provider}/{id}'].get.parameters[1].schema, { type: 'string' });
+			assert.deepStrictEqual(docProblems({ ...oauth, pathParameters: undefined }), [ 'oauth/:provider: path parameter :provider has no description' ]);
+		});
+
+		it('marks the query fields that the query schema requires, and only those', async () => {
+			const spec = await build();
+			const required = (path: string) => (spec.paths[path].get.parameters as Array<{ name: string, in: string, required: boolean }>)
+				.filter((param) => param.in === 'query' && param.required)
+				.map((param) => param.name);
+
+			assert.deepStrictEqual(required('/oauth/{provider}'), [ 'tenantId', 'origin' ]);
+			assert.deepStrictEqual(required('/rules'), []);
+		});
+
+		it('documents a remove without an id, and a create without a body', async () => {
+			const spec = await build();
+
+			assert.ok(spec.paths['/authentication'].delete);
+			assert.ok(!('/authentication/{id}' in spec.paths));
+			assert.strictEqual(spec.paths['/token-refresh'].post.requestBody, undefined);
+
+			const refresh = byPath('token-refresh');
+
+			assert.deepStrictEqual(docProblems({ ...refresh, methodDocs: { create: { ...refresh.methodDocs.create!, noBody: undefined } } }), [ 'token-refresh: create has no body schema' ]);
+			assert.deepStrictEqual(docProblems({ ...refresh, methodDocs: { find: { ...refresh.methodDocs.create!, withoutId: true } } }), [
+				'token-refresh.create has no documentation',
+				'token-refresh.find is documented but not exposed',
+				'token-refresh: create has no body schema',
+				'token-refresh.find: withoutId is only for remove',
+				'token-refresh.find: noBody is only for create'
+			]);
+		});
+
+		it('gives a redirect its Location header, and a list its array', async () => {
+			const verify = byPath('bot-verify');
+			const asList = { ...verify, methodDocs: { create: { ...verify.methodDocs.create!, response: { ...verify.methodDocs.create!.response!, list: true as const } } } };
+			const spec = await build([ byPath('oauth/:provider'), asList ]);
+
+			assert.strictEqual(spec.paths['/oauth/{provider}'].get.responses['303'].headers.Location.schema.type, 'string');
+			assert.strictEqual(spec.paths['/oauth/{provider}'].get.responses['303'].content, undefined);
+			assert.deepStrictEqual(spec.paths['/bot-verify'].post.responses['201'].content['application/json'].schema, { type: 'array', items: { $ref: '#/components/schemas/BotVerdict' } });
+		});
 	});
 
 	// The reference says a request needs an access token unless the method's access table has a

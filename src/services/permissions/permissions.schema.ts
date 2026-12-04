@@ -9,9 +9,9 @@ import { dataValidator, queryValidator } from '../../validators';
 // Main data model schema
 export const permissionSchema = Type.Object(
 	{
-		id: Type.Integer(),
-		name: Type.String(),
-		description: Type.Optional(Type.String()),
+		id: Type.Integer({ description: 'Id of the permission.' }),
+		name: Type.String({ description: 'Name the room server checks, such as `MODERATE_ROOM` or `SHARE_SCREEN`.' }),
+		description: Type.Optional(Type.String({ description: 'What the permission allows.' })),
 	},
 	{ $id: 'Permission', additionalProperties: false }
 );
