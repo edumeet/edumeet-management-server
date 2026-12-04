@@ -97,7 +97,10 @@ export const hiddenFields = async (doc: ServiceDoc): Promise<string[]> => {
 	if (!doc.externalResolver || !doc.schemas.result) return [];
 
 	const properties = plain(doc.schemas.result).properties as Record<string, Json>;
-	const sample = Object.fromEntries(Object.entries(properties).map(([ key, schema ]) => [ key, sampleValue(schema) ]));
+	const sample = {
+		...Object.fromEntries(Object.entries(properties).map(([ key, schema ]) => [ key, sampleValue(schema) ])),
+		...doc.resolverSample
+	};
 	const resolved = await doc.externalResolver.resolve(sample as never, {} as never) as Record<string, unknown>;
 
 	return Object.keys(properties).filter((key) => resolved[key] === undefined);

@@ -13,7 +13,6 @@ import { API_DOCS_DIR, generateApiDocs } from '../src/scripts/apidocs';
 const NOT_DOCUMENTED_YET = [
 	'bot-providers',
 	'invite-tests',
-	'meetings',
 	'tenantBotCredentials',
 	'tenantInviteConfigs'
 ];
@@ -59,6 +58,13 @@ describe('API reference (docs/api)', () => {
 
 		assert.deepStrictEqual(await hiddenFields(tenantOAuths!), [ 'key', 'secret' ]);
 		assert.deepStrictEqual(await hiddenFields(rooms!), []);
+	});
+
+	it('keeps a field the resolver drops only for some values, given a sample with a usable value', async () => {
+		const meetings = documentedServices.find((doc) => doc.path === 'meetings')!;
+
+		assert.deepStrictEqual(await hiddenFields(meetings), [ 'lastActiveAt' ]);
+		assert.deepStrictEqual(await hiddenFields({ ...meetings, resolverSample: undefined }), [ 'rrule', 'lastActiveAt' ]);
 	});
 
 	it('needs its own response for every method of a service that has no result schema', () => {
