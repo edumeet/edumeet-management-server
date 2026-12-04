@@ -10,10 +10,10 @@ import { notSuperAdmin } from '../../hooks/notSuperAdmin';
 // Main data model schema
 export const groupSchema = Type.Object(
 	{
-		id: Type.Integer(),
-		name: Type.String(),
-		description: Type.String(),
-		tenantId: Type.Integer(),
+		id: Type.Integer({ description: 'Id of the group, assigned by the server.' }),
+		name: Type.String({ description: 'Name of the group.' }),
+		description: Type.String({ description: 'Free-text description.' }),
+		tenantId: Type.Integer({ description: 'The tenant the group belongs to.' }),
 		// creator id so the owner can delete it
 	},
 	{ $id: 'Group', additionalProperties: false }

@@ -8,25 +8,46 @@ import { tenantOAuthDocs } from '../services/tenantOAuths/tenantOAuths.docs';
 import { tenantDocs } from '../services/tenants/tenants.docs';
 import { defaultDocs } from '../services/defaults/defaults.docs';
 import { tenantFqdnDocs } from '../services/tenantFQDNs/tenantFQDNs.docs';
-import { roomOwnerSchema } from '../services/roomOwners/roomOwners.schema';
-import { roomGroupRoleSchema } from '../services/roomGroupRoles/roomGroupRoles.schema';
-import { roomUserRoleSchema } from '../services/roomUserRoles/roomUserRoles.schema';
-import { roleSchema } from '../services/roles/roles.schema';
-import { permissionSchema } from '../services/permissions/permissions.schema';
+import { userDocs } from '../services/users/users.docs';
+import { tenantAdminDocs } from '../services/tenantAdmins/tenantAdmins.docs';
+import { tenantOwnerDocs } from '../services/tenantOwners/tenantOwners.docs';
+import { roleDocs } from '../services/roles/roles.docs';
+import { permissionDocs } from '../services/permissions/permissions.docs';
+import { rolePermissionDocs } from '../services/rolePermissions/rolePermissions.docs';
+import { groupDocs } from '../services/groups/groups.docs';
+import { groupUserDocs } from '../services/groupUsers/groupUsers.docs';
+import { roomOwnerDocs } from '../services/roomOwners/roomOwners.docs';
+import { roomUserRoleDocs } from '../services/roomUserRoles/roomUserRoles.docs';
+import { roomGroupRoleDocs } from '../services/roomGroupRoles/roomGroupRoles.docs';
+import { resolvedUserDocs } from '../services/resolvedUsers/resolvedUsers.docs';
+import { meetingAttendeeDocs } from '../services/meetingAttendees/meetingAttendees.docs';
+import { meetingOccurrenceRsvpDocs } from '../services/meetingOccurrenceRsvps/meetingOccurrenceRsvps.docs';
+import { meetingActivityDocs } from '../services/meetingActivity/meetingActivity.docs';
+import { inviteServerStatusDocs } from '../services/inviteServerStatus/inviteServerStatus.docs';
 
 export const documentedServices: ServiceDoc[] = [
 	tenantDocs,
 	tenantFqdnDocs,
 	defaultDocs,
 	roomDocs,
+	roomOwnerDocs,
+	roomUserRoleDocs,
+	roomGroupRoleDocs,
+	userDocs,
+	resolvedUserDocs,
+	tenantAdminDocs,
+	tenantOwnerDocs,
+	roleDocs,
+	permissionDocs,
+	rolePermissionDocs,
+	groupDocs,
+	groupUserDocs,
+	meetingAttendeeDocs,
+	meetingOccurrenceRsvpDocs,
+	meetingActivityDocs,
+	inviteServerStatusDocs,
 	tenantOAuthDocs
 ];
 
 // Schemas the documented ones refer to with Type.Ref, until their own services are documented.
-export const referencedSchemas: TObject[] = [
-	roomOwnerSchema,
-	roomGroupRoleSchema,
-	roomUserRoleSchema,
-	roleSchema,
-	permissionSchema
-];
+export const referencedSchemas: TObject[] = [];

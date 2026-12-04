@@ -12,11 +12,11 @@ import { notSuperAdmin } from '../../hooks/notSuperAdmin';
 // Main data model schema
 export const roleSchema = Type.Object(
 	{
-		id: Type.Integer(),
-		name: Type.String(),
-		description: Type.Optional(Type.String()),
-		permissions: Type.Array(Type.Ref(permissionSchema)), // Array of permissions
-		tenantId: Type.Integer(),
+		id: Type.Integer({ description: 'Id of the role, assigned by the server.' }),
+		name: Type.String({ description: 'Name of the role, shown in the admin UI.' }),
+		description: Type.Optional(Type.String({ description: 'Free-text description.' })),
+		permissions: Type.Array(Type.Ref(permissionSchema), { description: 'Read only: the role\'s permissions, from `rolePermissions`.' }), // Array of permissions
+		tenantId: Type.Integer({ description: 'The tenant the role belongs to.' }),
 	},
 	{ $id: 'Role', additionalProperties: false }
 );

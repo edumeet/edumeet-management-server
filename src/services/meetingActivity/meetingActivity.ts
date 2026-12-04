@@ -1,21 +1,37 @@
 import { authenticate } from '@feathersjs/authentication';
 import { BadRequest } from '@feathersjs/errors';
 import type { Params } from '@feathersjs/feathers';
+import { Type } from '@feathersjs/typebox';
+import type { Static } from '@feathersjs/typebox';
 
 import type { Application } from '../../declarations';
 import { checkPermissions } from '../../hooks/checkPermissions';
 
-const meetingActivityPath = 'meeting-activity';
+export const meetingActivityPath = 'meeting-activity';
+export const meetingActivityMethods = [ 'create' ] as const;
 
-export interface MeetingActivityData {
-	roomId: number | string;
-	meetingToken: string;
-}
+// For the API reference and the types below; the body is checked by hand in create.
+export const meetingActivityDataSchema = Type.Object(
+	{
+		roomId: Type.Union([ Type.Integer(), Type.String() ], { description: 'The room the meeting is in.' }),
+		meetingToken: Type.String({ description: 'The meeting\'s `meetingToken`, from the meeting link.' })
+	},
+	{ $id: 'MeetingActivityData', additionalProperties: false }
+);
+export type MeetingActivityData = Static<typeof meetingActivityDataSchema>
+
+export const meetingActivityResultSchema = Type.Object(
+	{
+		updated: Type.Integer({ description: 'Number of meetings marked: 1, or 0 when no meeting of the room has that token.' })
+	},
+	{ $id: 'MeetingActivityResult', additionalProperties: false }
+);
+export type MeetingActivityResult = Static<typeof meetingActivityResultSchema>
 
 declare module '../../declarations' {
 	interface ServiceTypes {
 		// eslint-disable-next-line no-unused-vars
-		[meetingActivityPath]: { create(_data: MeetingActivityData, _params?: Params): Promise<{ updated: number }> };
+		[meetingActivityPath]: { create(_data: MeetingActivityData, _params?: Params): Promise<MeetingActivityResult> };
 	}
 }
 
@@ -24,7 +40,7 @@ declare module '../../declarations' {
 // sends the invitation again.
 export const meetingActivity = (app: Application) => {
 	app.use(meetingActivityPath, {
-		async create(data: MeetingActivityData): Promise<{ updated: number }> {
+		async create(data: MeetingActivityData): Promise<MeetingActivityResult> {
 			const roomId = Number(data?.roomId);
 
 			if (!Number.isInteger(roomId) || roomId <= 0) throw new BadRequest('roomId required');
@@ -36,7 +52,7 @@ export const meetingActivity = (app: Application) => {
 
 			return { updated: Number(updated) };
 		}
-	}, { methods: [ 'create' ], events: [] });
+	}, { methods: [ ...meetingActivityMethods ], events: [] });
 
 	app.service(meetingActivityPath).hooks({
 		around: {

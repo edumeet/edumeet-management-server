@@ -8,15 +8,15 @@ import { Partstat } from '../meetingAttendees/meetingAttendees.schema';
 
 export const meetingOccurrenceRsvpSchema = Type.Object(
 	{
-		id: Type.Integer(),
-		meetingAttendeeId: Type.Integer(),
+		id: Type.Integer({ description: 'Id of the entry, assigned by the server.' }),
+		meetingAttendeeId: Type.Integer({ description: 'The attendee.' }),
 		// Epoch ms of the original occurrence start — equivalent to iCal RECURRENCE-ID
-		recurrenceId: Type.Number(),
-		partstat: Partstat,
-		replyDtstamp: Type.Optional(Type.Union([ Type.Number(), Type.Null() ])),
-		replySequence: Type.Optional(Type.Union([ Type.Number(), Type.Null() ])),
-		createdAt: Type.Number(),
-		updatedAt: Type.Number(),
+		recurrenceId: Type.Number({ description: 'The occurrence: its original start, in milliseconds since 1970-01-01 UTC (the iCalendar RECURRENCE-ID). Once per attendee.' }),
+		partstat: { ...Partstat, description: 'The attendee\'s answer for this occurrence.' },
+		replyDtstamp: Type.Optional(Type.Union([ Type.Number(), Type.Null() ], { description: 'Time stamp (DTSTAMP) of the reply this answer came from, in milliseconds since 1970-01-01 UTC. An older reply is ignored.' })),
+		replySequence: Type.Optional(Type.Union([ Type.Number(), Type.Null() ], { description: 'The meeting `sequence` that reply was for.' })),
+		createdAt: Type.Number({ description: 'Creation time, in milliseconds since 1970-01-01 UTC. Set by the server.' }),
+		updatedAt: Type.Number({ description: 'Time of the last change, in milliseconds since 1970-01-01 UTC. Set by the server.' }),
 	},
 	{ $id: 'MeetingOccurrenceRsvp', additionalProperties: false }
 );

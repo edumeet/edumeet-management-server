@@ -49,7 +49,9 @@ const computeVisibleMeetingIds = async (context: HookContext, userId: number): P
 			if (ownedRoomIds.length > 0) qb.orWhereIn('roomId', ownedRoomIds);
 		});
 
-	return rows.map((r: { id: number }) => r.id);
+	// Numbers: PostgreSQL returns bigint ids as strings, and the checks below compare with the
+	// ids of the request as numbers.
+	return rows.map((r: { id: number | string }) => Number(r.id));
 };
 
 // restricts find to meetings a non-admin user is involved in: organizer, attendee, or room owner
@@ -75,7 +77,7 @@ export const scopeFindVisibility = async (context: HookContext): Promise<void> =
 		} else if (existing && typeof existing === 'object' && Array.isArray(existing.$in)) {
 			// a set: the list is as long as the request made it
 			const visible = new Set(visibleIds);
-			const intersect = (existing.$in as number[]).filter((i) => visible.has(i));
+			const intersect = (existing.$in as unknown[]).map(Number).filter((i) => visible.has(i));
 
 			query.id = intersect.length > 0 ? { $in: intersect } : -1;
 		} else {
@@ -114,7 +116,8 @@ const addOrganizerAsAttendee = async (context: HookContext): Promise<void> => {
 			meetingId: Number(meeting.id),
 			userId: Number(meeting.organizerId),
 			email,
-			name: organizer.name
+			// A user may have no name (null), which the attendee's optional name does not take.
+			...(organizer.name ? { name: organizer.name } : {})
 		}, { provider: undefined }) as { id: number | string };
 
 		await context.app.service('meetingAttendees').patch(

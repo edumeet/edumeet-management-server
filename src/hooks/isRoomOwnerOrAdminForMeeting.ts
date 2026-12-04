@@ -30,11 +30,14 @@ const parentsOf = async (context: HookContext, table: MeetingPath, column: strin
 
 	const query = context.app.get('postgresqlClient')(table).select('id', column)
 		.whereIn('id', ids);
-	const tenantId = context.params.user?.tenantId;
+	const user = context.params.user;
+	const tenantId = user?.tenantId;
 
 	// As the meetings service does for every call of a user: a meeting of another tenant is
-	// not there, whatever the room check would say.
+	// not there, whatever the room check would say. For a user without a tenant who is no
+	// super admin that is every meeting of a tenant, so that a 403 does not tell they exist.
 	if (table === 'meetings' && tenantId != null) query.where({ tenantId: parseInt(String(tenantId)) });
+	else if (table === 'meetings' && user && !isSuperAdmin(user.roles)) query.whereNull('tenantId');
 
 	const found: Array<Record<string, unknown>> = await query;
 

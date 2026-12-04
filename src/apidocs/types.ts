@@ -37,7 +37,22 @@ export interface MethodDoc {
 	 * refused with 401, as for most methods; test/apidocs.test.ts checks that it is.
 	 */
 	anonymous?: string;
+
+	/**
+	 * The successful answer, when it is not the service's entry (or a page of entries for find):
+	 * services that are not a database table answer with their own object. Required for every
+	 * method of a service without a `result` schema.
+	 */
+	response?: ResponseDoc;
 	errors?: ErrorDoc[];
+}
+
+export interface ResponseDoc {
+	status: number;
+	description: string;
+
+	/** The body; leave it out when there is none. Needs an $id, like every documented schema. */
+	schema?: TObject;
 }
 
 /** One accepted request body, for create methods whose body depends on the caller. */
@@ -61,9 +76,14 @@ export interface ServiceDoc {
 	description: string;
 	schemas: {
 
-		/** What the service returns, before the external resolver removes fields. */
-		result: TObject;
-		query: TSchema;
+		/**
+		 * The service's entry, before the external resolver removes fields. Leave it out for a
+		 * service that is not a table; then every method documents its own `response`.
+		 */
+		result?: TObject;
+
+		/** The query of find; leave it out when find takes none. */
+		query?: TSchema;
 		create?: TObject | BodyVariant[];
 		patch?: TObject;
 	};

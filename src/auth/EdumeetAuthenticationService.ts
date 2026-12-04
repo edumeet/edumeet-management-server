@@ -1,4 +1,5 @@
-import { AuthenticationResult, AuthenticationService } from '@feathersjs/authentication';
+import { AuthenticationParams, AuthenticationResult, AuthenticationService } from '@feathersjs/authentication';
+import { NotAuthenticated } from '@feathersjs/errors';
 import type { Params } from '@feathersjs/feathers';
 import { isSuperAdmin } from '../hooks/accessDecision';
 
@@ -19,5 +20,13 @@ export class EdumeetAuthenticationService extends AuthenticationService {
 
 		// eslint-disable-next-line camelcase
 		return { ...payload, auth_time: Math.floor(Date.now() / 1000), tenantId: tokenTenant(authResult.user) };
+	}
+
+	// Feathers reads the token of a sign out from params.authentication without checking that
+	// there is one, so a request without a token failed with a TypeError (500).
+	async remove(id: string | null, params?: AuthenticationParams) {
+		if (!params?.authentication) throw new NotAuthenticated('Not authenticated');
+
+		return super.remove(id, params);
 	}
 }
