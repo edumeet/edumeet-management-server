@@ -42,16 +42,24 @@ export const authLogout = () => {
 	const router = new Router();
 
 	router.get('/auth/logout', async (ctx) => {
-		const tenantIdRaw = ctx.request.query.tenantId as string | undefined;
-		const tenantId = Number(DOMPurify.sanitize(tenantIdRaw ?? ''));
+		const tenantIdRaw = ctx.request.query.tenantId;
 
 		const idTokenHintRaw = ctx.request.query.id_token_hint as string | undefined;
 		const idTokenHint = idTokenHintRaw
 			? DOMPurify.sanitize(idTokenHintRaw)
 			: undefined;
 
-		if (!tenantId) {
+		if (tenantIdRaw === undefined || tenantIdRaw === '') {
 			ctx.throw(400, 'tenantId is required');
+
+			return;
+		}
+
+		// A tenant's id: anything else would reach the database query and fail there (500).
+		const tenantId = typeof tenantIdRaw === 'string' && /^[1-9][0-9]*$/.test(tenantIdRaw) ? Number(tenantIdRaw) : NaN;
+
+		if (!Number.isSafeInteger(tenantId)) {
+			ctx.throw(400, 'tenantId must be a positive integer');
 
 			return;
 		}
