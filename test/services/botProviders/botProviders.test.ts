@@ -72,7 +72,7 @@ describe('bot providers', () => {
 	it('refuses an api url the room server could not append a path to, and a key that is not header text', async () => {
 		const base = { tenantId, label: 'Odd', allowedIps: [ '10.0.0.0/8' ], jobTypes: [ 'recorder' as const ], apiSecret: 'acme-key' };
 
-		for (const apiUrl of [ 'https://rec.example.com/?tenant=1', 'https://rec.example.com/#jobs', 'https://user:pass@rec.example.com' ]) {
+		for (const apiUrl of [ 'https://rec.example.com/?tenant=1', 'https://rec.example.com/#jobs', 'https://user:pass@rec.example.com', 'https://rec.example.com/x#', 'https://rec.example.com/x?' ]) {
 			await assert.rejects(() => app.service('tenantBotCredentials').create({
 				...base,
 				tokenHash: hashBotToken(`odd-${apiUrl}`),
@@ -147,6 +147,38 @@ describe('bot providers', () => {
 		assert.strictEqual(cleared.hasApiSecret, false);
 		assert.strictEqual(cleared.apiUrl, null);
 		assert.strictEqual(cleared.jobTypes, null);
+
+		await app.service('tenantBotCredentials').remove(created.id, internal);
+	});
+
+	it('sends the stored key only to the address it was entered for', async () => {
+		const created = await app.service('tenantBotCredentials').create({
+			tenantId,
+			label: 'Acme Moved',
+			tokenHash: hashBotToken(`moved-${Date.now()}`),
+			allowedIps: [ '127.0.0.1' ],
+			jobTypes: [ 'recorder' ],
+			apiUrl: 'https://rec.example.com/api',
+			apiSecret: 'entered-by-someone-else'
+		}, internal);
+
+		for (const apiUrl of [ 'https://elsewhere.example.org/api', 'https://rec.example.com:8443/api', 'https://rec.example.com.evil.example/api' ]) {
+			await assert.rejects(() => app.service('tenantBotCredentials').patch(created.id, { apiUrl }, internal), /API key again/);
+			await assert.rejects(() => app.service('tenantBotCredentials').patch(created.id, { apiUrl, apiSecret: '' }, internal), /API key again/);
+		}
+
+		const found = await app.service('bot-providers').find({ query: { tenantId } });
+
+		assert.strictEqual(found.find((p) => p.credentialId === Number(created.id))?.apiUrl, 'https://rec.example.com/api');
+
+		// The form sends the address back with every save; the same origin keeps the key.
+		await app.service('tenantBotCredentials').patch(created.id, { apiUrl: 'https://REC.example.com/api/', label: 'Renamed' }, internal);
+		await app.service('tenantBotCredentials').patch(created.id, { apiUrl: 'https://rec.example.com/v2' }, internal);
+
+		const moved = await app.service('tenantBotCredentials').patch(created.id, { apiUrl: 'https://elsewhere.example.org/api', apiSecret: 'new-key' }, internal);
+
+		assert.strictEqual(moved.apiUrl, 'https://elsewhere.example.org/api');
+		assert.strictEqual(decrypt(String((await rawRow(created.id)).apiSecret), key, 'bots.encryptionKey'), 'new-key');
 
 		await app.service('tenantBotCredentials').remove(created.id, internal);
 	});

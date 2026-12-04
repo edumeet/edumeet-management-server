@@ -96,15 +96,15 @@ describe('bot providers, the less travelled paths', () => {
 			assert.deepStrictEqual([ patched.jobTypes, patched.apiUrl, patched.hasApiSecret ], [ [ 'recorder' ], 'https://rec.example.com', true ]);
 		});
 
-		it('changes the job type or the address alone and leaves the key as it is', async () => {
+		it('changes the job type or the path alone and leaves the key as it is', async () => {
 			const row = await app.service('tenantBotCredentials').create({ ...base('One field'), ...provider }, internal);
 			const before = (await rawRow(row.id)).apiSecret;
 
 			const retyped = await app.service('tenantBotCredentials').patch(row.id, { jobTypes: [ 'streamer' ] }, internal);
-			const moved = await app.service('tenantBotCredentials').patch(row.id, { apiUrl: 'https://live.example.com/' }, internal);
+			const moved = await app.service('tenantBotCredentials').patch(row.id, { apiUrl: 'https://rec.example.com/v2/' }, internal);
 
 			assert.deepStrictEqual(retyped.jobTypes, [ 'streamer' ]);
-			assert.strictEqual(moved.apiUrl, 'https://live.example.com');
+			assert.strictEqual(moved.apiUrl, 'https://rec.example.com/v2');
 			assert.strictEqual((await rawRow(row.id)).apiSecret, before);
 		});
 
