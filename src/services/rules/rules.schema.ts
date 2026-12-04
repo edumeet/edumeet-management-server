@@ -9,16 +9,16 @@ import { dataValidator, queryValidator } from '../../validators';
 // Main data model schema
 export const ruleSchema = Type.Object(
 	{
-		id: Type.Integer(),
-		name: Type.String(),
-		tenantId: Type.Integer(),
-		parameter: Type.String(), // user parameter to check for method (like: email)
-		method: Type.String(), // contains, equals, startswith, endswith
-		negate: Type.Boolean(), // true/false  negates method
-		value: Type.String(), // int / string that parameter is matched with
-		action: Type.String(), // that we want to do user to group,role,...
-		type: Type.String(), // gain / assert
-		accessId: Type.String() // id for the service permission that can be gained
+		id: Type.Integer({ description: 'Id of the rule, assigned by the server.' }),
+		name: Type.String({ description: 'Name of the rule, for the admins.' }),
+		tenantId: Type.Integer({ description: 'The tenant whose sign-ins the rule applies to.' }),
+		parameter: Type.String({ description: 'The user attribute the rule looks at: `email`, `name`, `ssoId` or `tenantId`. Empty for `anyone`.' }),
+		method: Type.String({ description: 'How `value` is compared: `equals`, `contains`, `startswith`, `endswith`, or `anyone` (matches everyone, tests nothing). E-mail addresses are compared without regard to case.' }),
+		negate: Type.Boolean({ description: 'Turns the comparison around ("does not contain" and so on).' }),
+		value: Type.String({ description: 'What the attribute is compared with.' }),
+		action: Type.String({ description: 'For `gain` rules, what the user gets: `groupUsers` (membership of the group in `accessId`), `tenantAdmins` or `tenantOwners`. Empty for `block` and `allow`.' }),
+		type: Type.String({ description: '`block` or `allow` (may the user sign in), or `gain` (what they get when they do).' }),
+		accessId: Type.String({ description: 'For `groupUsers`: the id of the group, a group of the same tenant. Empty otherwise.' })
 	},
 	{ $id: 'Rule', additionalProperties: false }
 );

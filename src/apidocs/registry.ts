@@ -24,8 +24,16 @@ import { meetingAttendeeDocs } from '../services/meetingAttendees/meetingAttende
 import { meetingOccurrenceRsvpDocs } from '../services/meetingOccurrenceRsvps/meetingOccurrenceRsvps.docs';
 import { meetingActivityDocs } from '../services/meetingActivity/meetingActivity.docs';
 import { inviteServerStatusDocs } from '../services/inviteServerStatus/inviteServerStatus.docs';
+import { ruleDocs } from '../services/rules/rules.docs';
+import { botVerifyDocs } from '../services/botVerify/botVerify.docs';
+import { authenticationDocs, tokenRefreshDocs } from '../auth/authentication.docs';
+import { oauthDocs, oauthCallbackDocs } from '../auth/oauth.docs';
 
 export const documentedServices: ServiceDoc[] = [
+	authenticationDocs,
+	tokenRefreshDocs,
+	oauthDocs,
+	oauthCallbackDocs,
 	tenantDocs,
 	tenantFqdnDocs,
 	defaultDocs,
@@ -46,7 +54,9 @@ export const documentedServices: ServiceDoc[] = [
 	meetingOccurrenceRsvpDocs,
 	meetingActivityDocs,
 	inviteServerStatusDocs,
-	tenantOAuthDocs
+	tenantOAuthDocs,
+	ruleDocs,
+	botVerifyDocs
 ];
 
 // Schemas the documented ones refer to with Type.Ref, until their own services are documented.

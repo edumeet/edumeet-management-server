@@ -45,6 +45,21 @@ export interface MethodDoc {
 	 */
 	response?: ResponseDoc;
 	errors?: ErrorDoc[];
+
+	/**
+	 * For remove: the request names no entry (`DELETE /<service>`), as for signing out. Leave it
+	 * out for the usual `DELETE /<service>/{id}`.
+	 */
+	withoutId?: true;
+
+	/** For get, patch and remove: the `{id}` when it is not an entry's integer id. */
+	idParameter?: { type: 'string', description: string };
+
+	/**
+	 * For create: the method reads no JSON body, or not one of its own schemas. Says what may be
+	 * sent instead; the service then needs no `schemas.create`.
+	 */
+	noBody?: string;
 }
 
 export interface ResponseDoc {
@@ -52,7 +67,13 @@ export interface ResponseDoc {
 	description: string;
 
 	/** The body; leave it out when there is none. Needs an $id, like every documented schema. */
-	schema?: TObject;
+	schema?: TSchema;
+
+	/** The body is a plain list of `schema`, not a page. */
+	list?: true;
+
+	/** For a redirect: where the `Location` header points. */
+	location?: string;
 }
 
 /** One accepted request body, for create methods whose body depends on the caller. */
@@ -70,6 +91,9 @@ export interface ServiceDoc {
 
 	/** The methods the service exposes externally, as in <service>.shared.ts. */
 	methods: readonly ServiceMethod[];
+
+	/** What each `:name` in `path` stands for; every one needs a description. */
+	pathParameters?: Record<string, string>;
 
 	/** Title of the section in the reference, and its introduction in Markdown. */
 	title: string;

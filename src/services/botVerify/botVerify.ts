@@ -1,6 +1,8 @@
 import { authenticate } from '@feathersjs/authentication';
 import { BadRequest } from '@feathersjs/errors';
 import type { Params } from '@feathersjs/feathers';
+import { Type } from '@feathersjs/typebox';
+import type { Static } from '@feathersjs/typebox';
 
 import type { Application } from '../../declarations';
 import { checkPermissions } from '../../hooks/checkPermissions';
@@ -8,13 +10,37 @@ import { logger } from '../../logger';
 import { decideBot, BotVerdict } from '../../bots/verify';
 import type { TenantBotCredential } from '../tenantBotCredentials/tenantBotCredentials.schema';
 
-const botVerifyPath = 'bot-verify';
+export const botVerifyPath = 'bot-verify';
+export const botVerifyMethods = [ 'create' ] as const;
 
-export interface BotVerifyData {
-	tenantId: number | string;
-	botToken?: string;
-	address: string;
-}
+export const botVerifyDataSchema = Type.Object({
+	tenantId: Type.Union([ Type.Integer(), Type.String() ], { description: 'The tenant of the room the bot connects to.' }),
+	botToken: Type.Optional(Type.String({ description: 'The token the bot presented, if any.' })),
+	address: Type.String({ description: 'The IP address the bot connects from.' })
+}, { $id: 'BotVerifyData' });
+export type BotVerifyData = Static<typeof botVerifyDataSchema>;
+
+const jobTypes = Type.Array(Type.Union([ Type.Literal('recorder'), Type.Literal('transcriber'), Type.Literal('streamer') ]));
+
+export const botVerdictSchema = Type.Union([
+	Type.Object({
+		allowed: Type.Literal(true),
+		verified: Type.Literal(true),
+		label: Type.String({ description: 'Label of the bot key that matched.' }),
+		credentialId: Type.Integer({ description: 'Id of the bot key that matched.' }),
+		jobTypes: Type.Optional(jobTypes)
+	}, { description: 'Admitted with a valid bot key of the tenant.' }),
+	Type.Object({
+		allowed: Type.Literal(true),
+		verified: Type.Literal(false)
+	}, { description: 'Admitted without a token: the tenant lets in any bot (`all`).' }),
+	Type.Object({
+		allowed: Type.Literal(false),
+		reason: Type.Union([ Type.Literal('botsNotAllowed'), Type.Literal('botTokenRejected') ], {
+			description: '`botsNotAllowed`: the policy refuses bots (or bots without a token). `botTokenRejected`: the token is unknown, its key is disabled, or the address is outside its ranges; the answer does not say which.'
+		})
+	}, { description: 'Refused.' })
+], { $id: 'BotVerdict' });
 
 declare module '../../declarations' {
 	interface ServiceTypes {
@@ -63,7 +89,7 @@ export const botVerify = (app: Application) => {
 
 			return verdict;
 		}
-	}, { methods: [ 'create' ], events: [] });
+	}, { methods: [ ...botVerifyMethods ], events: [] });
 
 	app.service(botVerifyPath).hooks({
 		around: {
