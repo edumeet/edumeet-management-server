@@ -8,6 +8,7 @@ import { dataValidator, queryValidator } from '../../validators';
 import { generateMeetingToken } from './meetingToken';
 import { MEETING_TIME_MAX, MEETING_TIME_MIN, RRULE_MAX_LENGTH, RRULE_PATTERN, isExpandableMeeting } from '../../invites/rrulePolicy';
 import { meetingTokenWindow } from '../../invites/meetingWindow';
+import { isSuperAdmin } from '../../hooks/accessDecision';
 
 export { RRULE_PATTERN };
 
@@ -15,41 +16,86 @@ export const MeetingStatus = StringEnum([ 'CONFIRMED', 'CANCELLED' ]);
 
 export const meetingSchema = Type.Object(
 	{
-		id: Type.Integer(),
-		roomId: Type.Integer(),
-		tenantId: Type.Integer(),
-		organizerId: Type.Integer(),
-		title: Type.String(),
-		description: Type.Optional(Type.String()),
-		startsAt: Type.Number({ minimum: MEETING_TIME_MIN, maximum: MEETING_TIME_MAX }),
-		endsAt: Type.Number({ minimum: MEETING_TIME_MIN, maximum: MEETING_TIME_MAX }),
-		timezone: Type.String(),
-		locale: Type.String(),
-		uid: Type.String(),
-		meetingToken: Type.String(),
-		sequence: Type.Number(),
-		status: MeetingStatus,
-		rrule: Type.Optional(Type.String({ maxLength: RRULE_MAX_LENGTH, pattern: RRULE_PATTERN })),
-		recurrenceEnd: Type.Optional(Type.Number()),
-		recurrenceCount: Type.Optional(Type.Number()),
-		lastActiveAt: Type.Optional(Type.Union([ Type.Number(), Type.Null() ])),
-		createdAt: Type.Number(),
-		updatedAt: Type.Number(),
+		id: Type.Integer({ description: 'Id of the meeting, assigned by the server.' }),
+		roomId: Type.Integer({ description: 'The room the meeting takes place in. A patch can move the meeting to another room the caller manages.' }),
+		tenantId: Type.Integer({ description: 'The tenant, taken from the user who creates the meeting.' }),
+		organizerId: Type.Integer({ description: 'The user who created the meeting. Set by the server.' }),
+		title: Type.String({ description: 'Title, shown in the invitation and in the list of upcoming meetings.' }),
+		description: Type.Optional(Type.String({ description: 'Text of the invitation.' })),
+		startsAt: Type.Number({ minimum: MEETING_TIME_MIN, maximum: MEETING_TIME_MAX, description: 'Start, in milliseconds since 1970-01-01 UTC, between the years 2000 and 2100. For a recurring meeting, the start of the first occurrence.' }),
+		endsAt: Type.Number({ minimum: MEETING_TIME_MIN, maximum: MEETING_TIME_MAX, description: 'End, in milliseconds since 1970-01-01 UTC; with `startsAt` it gives the length of every occurrence. The server does not check that it is after `startsAt`.' }),
+		timezone: Type.String({ description: 'The time zone the meeting is planned in (IANA name, for example `Europe/Oslo`). Occurrences of a recurring meeting follow it.' }),
+		locale: Type.String({ description: 'Language of the invitation mail, for example `en`. Default `en`.' }),
+		uid: Type.String({ description: 'The calendar UID of the meeting (iCalendar `UID`). Set by the server.' }),
+		meetingToken: Type.String({ description: 'Set by the server. Part of the invitation link of a meetings-only room.' }),
+		sequence: Type.Number({ description: 'Counts the changes, for calendar updates (iCalendar `SEQUENCE`). Set by the server: every patch adds one, and a value sent is replaced.' }),
+		status: { ...MeetingStatus, description: '`CONFIRMED` when created. A patch to `CANCELLED` sends the attendees a cancellation (when the tenant has invitations switched on), and the meeting no longer counts for `upcomingForMe`.' },
+		rrule: Type.Optional(Type.String({
+			maxLength: RRULE_MAX_LENGTH,
+			pattern: RRULE_PATTERN,
+			description: [
+				'Repeat rule (iCalendar `RRULE`, one line), for example `FREQ=WEEKLY;COUNT=10`. `FREQ` is `DAILY`, `WEEKLY`, `MONTHLY` or',
+				'`YEARLY`, followed by any of `INTERVAL` (1 to 999), `COUNT` (1 to 9999), `UNTIL` (a date before 2100), `BYDAY` and',
+				'`WKST`. It must have `COUNT` or `UNTIL`, and `BYDAY` goes with `FREQ=DAILY` only when the interval is 1. A rule',
+				'stored before these limits is left out of answers, and the meeting shows as a single one.'
+			].join(' ')
+		})),
+		recurrenceEnd: Type.Optional(Type.Number({ description: 'End of a recurring meeting, in milliseconds since 1970-01-01 UTC, as the client writes it; the server does not derive it from `rrule`. `upcomingForMe` counts a meeting while this is later than now or not set.' })),
+		recurrenceCount: Type.Optional(Type.Number({ description: 'Number of occurrences, as the client writes it. Not used by the server.' })),
+		lastActiveAt: Type.Optional(Type.Union([ Type.Number(), Type.Null() ], { description: 'Kept by the server, never sent.' })),
+		createdAt: Type.Number({ description: 'Creation time, in milliseconds since 1970-01-01 UTC. Set by the server.' }),
+		updatedAt: Type.Number({ description: 'Time of the last change, in milliseconds since 1970-01-01 UTC. Set by the server.' }),
 
 		// virtuals
-		room: Type.Optional(Type.Any()),
-		attendees: Type.Optional(Type.Array(Type.Any())),
-		tokenWindow: Type.Optional(Type.Any()),
+		room: Type.Optional(Type.Any({ description: 'The meeting\'s room. For those who manage the room (its owners, the tenant\'s admins and owners, super admins) the whole room as `rooms` gives it; for anyone else only `id`, `name` and `meetingsOnly`.' })),
+		attendees: Type.Optional(Type.Array(Type.Any(), { description: 'The meeting\'s attendees with their addresses and answers, as `meetingAttendees` gives them, for everyone who sees the meeting, its attendees included.' })),
+		tokenWindow: Type.Optional(Type.Any({ description: 'Only in the answer to a query for one `meetingToken` (a plain value): `{ state, startsAt, endsAt }`, with `state` one of `early`, `open` and `over`.' })),
 	},
 	{ $id: 'Meeting', additionalProperties: false }
 );
 export type Meeting = Static<typeof meetingSchema>
+
+// The rooms whose full data the caller may see in a meeting, once per request: every room for
+// internal calls, super admins and the tenant's admins and owners, else the rooms they own.
+const managedRooms = new WeakMap<object, Promise<'all' | Set<string>>>();
+const roomsManagedBy = (context: HookContext): Promise<'all' | Set<string>> => {
+	const { params } = context;
+	let rooms = managedRooms.get(params);
+
+	if (!rooms) {
+		rooms = (async () => {
+			const user = params.user;
+
+			if (!params.provider) return 'all' as const;
+			if (!user) return new Set<string>();
+			if (isSuperAdmin(user.roles) || user.tenantAdmin || user.tenantOwner) return 'all' as const;
+
+			const owned: Array<{ roomId: unknown }> = await context.app.get('postgresqlClient')('roomOwners')
+				.select('roomId')
+				.where({ userId: user.id });
+
+			return new Set(owned.map(({ roomId }) => String(roomId)));
+		})();
+		managedRooms.set(params, rooms);
+	}
+
+	return rooms;
+};
+
 export const meetingResolver = resolve<Meeting, HookContext>({
+	// The full room (with its owners and roles) for those who manage it; an attendee gets what
+	// the client uses of it, as rooms and roomUserRoles give them nothing: the name for the join
+	// link, and meetingsOnly, which decides whether the link carries the meeting token.
 	room: virtual(async (meeting, context) => {
 		if (!meeting.roomId) return undefined;
 
 		try {
-			return await context.app.service('rooms').get(meeting.roomId);
+			const room = await context.app.service('rooms').get(meeting.roomId);
+			const managed = await roomsManagedBy(context);
+
+			return managed === 'all' || managed.has(String(meeting.roomId))
+				? room
+				: { id: room.id, name: room.name, meetingsOnly: room.meetingsOnly };
 		} catch {
 			return undefined;
 		}

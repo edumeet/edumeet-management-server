@@ -3,7 +3,7 @@
 	"info": {
 		"title": "eduMEET management server API",
 		"version": "0.1.0",
-		"description": "The management server keeps eduMEET's tenants, users, rooms, roles and meetings. The admin UI and the room servers use this API, and so can your own tools.\n\nThis reference lists each service with its fields, the requests it accepts and **who may call it**. The rules about who may call a method are in the \"Access\" table of each operation.\n\n> Work in progress: only some services are documented so far.\n\n## Signing in\n\nEvery request needs an access token, sent as `Authorization: Bearer <accessToken>`. The only exception is looking up the tenant of a host name (`tenantFQDNs`), which works before anyone signs in; such methods have a row \"Without sign-in\" in their access table.\n\nAccounts with a password get a token like this:\n\n```sh\ncurl -X POST https://edumeet.example.com/mgmt/authentication \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"strategy\": \"local\", \"email\": \"admin@example.com\", \"password\": \"…\"}'\n```\n\nThe response holds `accessToken` (a JWT, valid for one day by default) and the signed-in `user`. Users of a tenant with its own identity provider sign in through it in the browser instead. `POST /token-refresh` with a valid token returns a new one, up to the session's maximum age.\n\n## Who may do what\n\nFour kinds of caller are told apart:\n\n| Caller | Who |\n| --- | --- |\n| Super admin | A user with the role `super-admin`, or the room servers' account (`edumeet-server`). May do everything, in every tenant. |\n| Tenant admin or owner | A user listed in `tenantAdmins` or `tenantOwners`. Both have the same rights, in their own tenant only. |\n| Room owner | A user listed in `roomOwners` for a room. Rights over that room only. |\n| Other user of the tenant | Any other signed-in user. |\n\nRights never reach into another tenant: entries of another tenant behave as if they did not exist (404), or are refused.\n\n## Requests\n\nEach service follows the same pattern:\n\n| Method | Request |\n| --- | --- |\n| find | `GET /<service>?<query>` |\n| get | `GET /<service>/<id>` |\n| create | `POST /<service>` with a JSON body |\n| patch | `PATCH /<service>/<id>` with the fields to change |\n| remove | `DELETE /<service>/<id>` |\n\n## Ids and times\n\nIds and times (`createdAt`, `updatedAt`) are 64-bit integers in the database and currently come back as JSON strings, for example `\"id\": \"11\"`. The schemas below say `integer`. Send numbers in request bodies; strings are refused there.\n\n## Queries\n\n`find` filters with query parameters, in the bracket syntax of the `qs` library:\n\n| Query | Meaning |\n| --- | --- |\n| `name=lobby` | equal |\n| `id[$in][]=1&id[$in][]=2` | one of |\n| `id[$nin][]=3` | none of |\n| `id[$gt]=100` | greater than (also `$gte`, `$lt`, `$lte`) |\n| `name[$ne]=test` | not equal |\n| `$sort[name]=1` | sort ascending (`-1`: descending) |\n| `$select[]=id&$select[]=name` | return only these fields |\n| `$limit=50&$skip=50` | page size and offset (default and maximum page size depend on the server configuration: 100 and 1000 in edumeet-docker) |\n\nOnly the fields listed for a service can be filtered on.\n\n## Errors\n\nErrors come back as JSON with an HTTP status: `400` for a body or query that does not match the schema, `401` without a valid token, `403` when the caller may not do this, `404` for an entry that does not exist or that the caller may not see.\n\nA `500` is a fault on the server, not a refusal.\n\n## WebSocket and the typed client\n\nThe same services and methods are also available over socket.io, with the same rules. TypeScript programs can use the typed Feathers client built from this repository (`npm run bundle:client`), which knows every service and its types.\n\n## Real-time events\n\nEvery service sends `created`, `updated`, `patched` and `removed` over socket.io when one of its entries changes, with the entry as the service returns it.\n\n- **Who receives them:** only socket.io connections that signed in as a user with the `super-admin` role (see `src/channels.ts`). Other connections, and every REST client, get no events. The room server signs in this way and follows rooms, owners, roles and defaults through these events.\n- **No replay:** events sent while a connection was down are not sent again. After a reconnect, a client has to read the current state itself (the room server compares its live rooms with the management server).\n- **Cascades send nothing:** entries the database deletes by cascade, for example the rows of a deleted user, send no `removed` event of their own.\n"
+		"description": "The management server keeps eduMEET's tenants, users, rooms, roles and meetings. The admin UI and the room servers use this API, and so can your own tools.\n\nThis reference lists each service with its fields, the requests it accepts and **who may call it**. The rules about who may call a method are in the \"Access\" table of each operation.\n\n> Work in progress: only some services are documented so far.\n>\n> The reference describes the management server's `main` branch, so it can be ahead of the latest release.\n\n## Signing in\n\nEvery request needs an access token, sent as `Authorization: Bearer <accessToken>`. The exceptions are signing in itself (`POST /authentication` and the sign-in through an identity provider) and looking up the tenant of a host name (`tenantFQDNs`); such methods have a row \"Without sign-in\" in their access table.\n\nAccounts with a password get a token like this:\n\n```sh\ncurl -X POST https://edumeet.example.com/mgmt/authentication \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"strategy\": \"local\", \"email\": \"admin@example.com\", \"password\": \"…\"}'\n```\n\nThe response holds `accessToken` (a JWT, valid for one day by default) and the signed-in `user`. After 10 failed password logins in 15 minutes from one address, the server answers `429` for 15 minutes. Users of a tenant with its own identity provider sign in through it in the browser instead (`GET /oauth/tenant`). `POST /token-refresh` with a valid token returns a new one, up to the session's maximum age.\n\n## Who may do what\n\nFour kinds of caller are told apart:\n\n| Caller | Who |\n| --- | --- |\n| Super admin | A user with the role `super-admin`, or the room servers' account (`edumeet-server`). May do everything, in every tenant. |\n| Tenant admin or owner | A user listed in `tenantAdmins` or `tenantOwners`. Both have the same rights, in their own tenant only. |\n| Room owner | A user listed in `roomOwners` for a room. Rights over that room only. |\n| Other user of the tenant | Any other signed-in user. |\n\nRights never reach into another tenant: entries of another tenant behave as if they did not exist (404), or are refused.\n\n## Requests\n\nEach service follows the same pattern:\n\n| Method | Request |\n| --- | --- |\n| find | `GET /<service>?<query>` |\n| get | `GET /<service>/<id>` |\n| create | `POST /<service>` with a JSON body |\n| patch | `PATCH /<service>/<id>` with the fields to change |\n| remove | `DELETE /<service>/<id>` |\n\n## Ids and times\n\nIds and times (`createdAt`, `updatedAt`) are 64-bit integers in the database and currently come back as JSON strings, for example `\"id\": \"11\"`. The schemas below say `integer`. Send numbers in request bodies; strings are refused there.\n\n## Queries\n\n`find` filters with query parameters, in the bracket syntax of the `qs` library:\n\n| Query | Meaning |\n| --- | --- |\n| `name=lobby` | equal |\n| `id[$in][]=1&id[$in][]=2` | one of |\n| `id[$nin][]=3` | none of |\n| `id[$gt]=100` | greater than (also `$gte`, `$lt`, `$lte`) |\n| `name[$ne]=test` | not equal |\n| `$sort[name]=1` | sort ascending (`-1`: descending) |\n| `$select[]=id&$select[]=name` | return only these fields |\n| `$limit=50&$skip=50` | page size and offset (default and maximum page size depend on the server configuration: 100 and 1000 in edumeet-docker) |\n\nOnly the fields listed for a service can be filtered on. A query field or operator the service does not know is dropped without an error, so a mistyped filter (`nmae=lobby`, `id[$gtt]=100`) returns the list as if it were not there.\n\n## Errors\n\nErrors come back as JSON with an HTTP status: `400` for a body or query that does not match the schema, `401` without a valid token, `403` when the caller may not do this, `404` for an entry that does not exist or that the caller may not see. Signing in answers `429` after too many failed password logins.\n\nA `500` is a fault on the server, not a refusal.\n\n## WebSocket and the typed client\n\nThe same services and methods are also available over socket.io, with the same rules. TypeScript programs can use the typed Feathers client built from this repository (`npm run bundle:client`), which knows every service and its types.\n\n## Real-time events\n\nEvery service sends `created`, `updated`, `patched` and `removed` over socket.io when one of its entries changes, with the entry as the service returns it.\n\n- **Who receives them:** only socket.io connections that signed in as a user with the `super-admin` role (see `src/channels.ts`). Other connections, and every REST client, get no events. The room server signs in this way and follows rooms, owners, roles and defaults through these events.\n- **No replay:** events sent while a connection was down are not sent again. After a reconnect, a client has to read the current state itself (the room server compares its live rooms with the management server).\n- **Cascades send nothing:** entries the database deletes by cascade, for example the rows of a deleted user, send no `removed` event of their own.\n"
 	},
 	"servers": [
 		{
@@ -22,6 +22,22 @@
 		}
 	],
 	"tags": [
+		{
+			"name": "Signing in",
+			"description": "Sign in with a password, or check a token. Users of a tenant with its own identity provider sign in through it\nin the browser instead (`GET /oauth/tenant`). A token is valid for one day by default; `POST /token-refresh`\ngives a new one."
+		},
+		{
+			"name": "Token refresh",
+			"description": "A new access token for a signed-in user, so that a client need not ask for the password again every day. The new\ntoken keeps the time of the sign-in (`auth_time`): a session ends at its maximum age, 30 days unless the server\nsets `authSessionMaxDays`."
+		},
+		{
+			"name": "Sign-in through an identity provider",
+			"description": "Users of a tenant with an identity provider (`tenantOAuths`) sign in in the browser: the admin UI opens\n`GET /oauth/tenant?tenantId=<id>&origin=<origin>` in a window. The server sends the browser on to the identity\nprovider, which comes back to `/oauth/tenant/callback`. From there the browser goes to the sign-in page of this\nserver, `/auth/callback`, which hands the access token to the page at `origin` that opened the window.\n\nEvery answer is a redirect (303), also the refusals: those go to `/auth/callback?error=<message>`, which shows\nthe message.\n\n`/auth/callback` is at the root of the host, not under the API's `/mgmt`: the redirects name it that way, and\nedumeet-docker's proxy passes it to the management server."
+		},
+		{
+			"name": "Sign-in through an identity provider: callback",
+			"description": "The identity provider's way back to this server; see \"Sign-in through an identity provider\". Not for other clients."
+		},
 		{
 			"name": "Tenants",
 			"description": "An organisation on the installation. Rooms, users, roles, groups, meetings and all settings belong to one tenant,\nand a tenant's admins and owners manage only their own. Which tenant a visitor gets is decided by the host name\nthey open (`tenantFQDNs`).\n\nOnly super admins create and remove tenants. Every signed-in user can read their own tenant; a user without a tenant reads none."
@@ -87,11 +103,517 @@
 			"description": "Who is in a group: one entry per group and user, both of the same tenant. There is no patch."
 		},
 		{
+			"name": "Meetings",
+			"description": "Scheduled meetings in a room, single or recurring (`rrule`). The owners of the room and the admins of its\ntenant plan them; the attendees are in `meetingAttendees`, and answers for single occurrences of a recurring\nmeeting in `meetingOccurrenceRsvps`.\n\nEveryone who sees a meeting sees its attendees (`attendees`), with their addresses and answers, as an invitation\nlists its guests. Changing the attendees goes through `meetingAttendees`.\n\n**Mail.** When the tenant has invitations switched on (`tenantInviteConfigs`), creating a meeting sends the\ninvitations, every change sends the attendees an update (a cancellation when `status` becomes `CANCELLED`),\nand removing it sends them a cancellation. The organizer is an attendee as well and gets the same mail.\n\nUsers without a tenant who are not super admins see no meetings."
+		},
+		{
+			"name": "Meeting attendees",
+			"description": "Who is invited to a meeting: one entry per meeting and e-mail address. An attendee can be a user of the\ntenant (`userId`) or anyone with an address.\n\nOnly the owners of the meeting's room and the admins of its tenant manage attendees. Every request names\nthe meeting, or an attendee by id.\n\n**Mail.** When the tenant has invitations switched on (`tenantInviteConfigs`), adding an attendee sends\nthem the invitation and the other attendees an update; removing one sends them a cancellation and the\nothers an update. Changing an attendee sends nothing."
+		},
+		{
+			"name": "Answers for single occurrences",
+			"description": "An attendee's answer for one occurrence of a recurring meeting, when it differs from their answer for the\nseries (`partstat` of the attendee). One entry per attendee and occurrence. The server writes them when it\nreads such a reply from the tenant's mailbox.\n\nThe same callers as for `meetingAttendees` read and change them. Every request names the attendee, or an\nanswer by id. Nothing here sends mail."
+		},
+		{
+			"name": "Meeting activity",
+			"description": "For the room servers: they report that a meeting's room is in use. The server notes the time with the\nmeeting (it is not part of the meeting's data). Not for other clients."
+		},
+		{
+			"name": "Invitation server status",
+			"description": "Whether the server configuration has what invitations by mail need. The admin UI uses it to warn tenant\nadmins before they set up invitations. It tells only whether each setting is there, never its value."
+		},
+		{
 			"name": "Tenant sign-in (OAuth)",
 			"description": "The OpenID Connect / OAuth 2 identity provider a tenant's users sign in with. A tenant has at most one.\n\nEvery tenant's provider sends its codes to the same callback, so only a super admin sets the provider's\naddresses (`authorize_url`, `access_url`, `profile_url`, `end_session_endpoint`). A tenant admin manages\nthe client id, secret, scopes and the other settings. Client id and secret are never returned.\n\nChanges take effect at once, without a restart. Optional settings that are not set come back as `null`."
+		},
+		{
+			"name": "Rules",
+			"description": "A tenant's rules decide who may sign in (`block` and `allow`) and what users get when they do (`gain`).\n\n**When they apply:** at every sign-in through the tenant's identity provider, at `POST /token-refresh` for such\nusers, and when a super admin creates a user of the tenant. Rules look at `email`, `name`, `ssoId` and `tenantId`.\n\n**`block` and `allow`:** the most specific matching rule decides: `equals` beats `contains`, `startswith`,\n`endswith` and every negated comparison, which beat `anyone`. Between equally specific rules, `block` wins. When\nno rule matches, the user may sign in, so a tenant closes itself with a `block` rule using `anyone`. A refused\nsign-in through the identity provider ends on the sign-in page with \"Action not allowed by rule\"; a refused\n`POST /token-refresh` or user creation answers 403 with that message. Super admins, and admins and owners of the\ntenant who already have an account, are not stopped by a rule.\n\n**`gain`:** each matching rule adds the user to a group of the tenant, or to its admins or owners, if they are not\nthere yet. Nothing is taken away when a rule stops matching.\n\n**Unverified addresses:** when the identity provider has not marked the address as verified (`email_verified`)\nand the tenant does not trust its addresses (`trust_email` in `tenantOAuths`), the address passes no `allow` rule\nand earns nothing from a `gain` rule. `block` rules still apply to it, and a negated `block` rule on `email` (for\nexample \"does not end with `@uni.example`\") refuses the user. Rules on the other attributes apply as usual.\n`POST /token-refresh` decides `block` and `allow` the same way for an account whose address is unverified.\n\n`type`, `method` and `action` are plain strings: an unknown value is saved (the server logs a warning), but the\nrule never matches or grants anything. A `groupUsers` rule naming a group of another tenant grants nothing.\n\nOnly tenant admins and owners, and super admins, can see and change the rules."
+		},
+		{
+			"name": "Bot check",
+			"description": "For the room servers: they ask here whether a headless bot may join a room of a tenant. The answer follows the\ntenant's `botPolicy` and, for a bot with a token, the tenant's bot keys and their address ranges, so a change\napplies to the next bot without a restart. Not for other clients."
 		}
 	],
 	"paths": {
+		"/authentication": {
+			"post": {
+				"tags": [
+					"Signing in"
+				],
+				"operationId": "authentication.create",
+				"summary": "Sign in",
+				"x-feathers-method": "create",
+				"x-access": {
+					"anonymous": "Allowed: this is how a token is obtained.",
+					"superAdmin": "Allowed, for themselves.",
+					"tenantAdmin": "Allowed, for themselves.",
+					"roomOwner": "Allowed, for themselves.",
+					"user": "Allowed, for themselves."
+				},
+				"security": [
+					{},
+					{
+						"bearerAuth": []
+					}
+				],
+				"description": "With `local`, a wrong password and an unknown address get the same answer. Failed password logins are counted (see 429).\n\n**Request body**\n\n- `LocalAuthentication`: accounts with a password.\n- `JwtAuthentication`: checking a token and reading its user.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Without sign-in | Allowed: this is how a token is obtained. |\n| Super admin | Allowed, for themselves. |\n| Tenant admin or owner | Allowed, for themselves. |\n| Room owner | Allowed, for themselves. |\n| Other user of the tenant | Allowed, for themselves. |",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"anyOf": [
+									{
+										"$ref": "#/components/schemas/LocalAuthentication"
+									},
+									{
+										"$ref": "#/components/schemas/JwtAuthentication"
+									}
+								]
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Signed in.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AuthenticationResult"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Wrong e-mail address or password (\"Invalid login\"), an invalid or expired token, or no or an unknown `strategy` (\"Invalid authentication information\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many failed password logins (\"Too many login attempts\"): 10 in 15 minutes from one address (an IPv6 /64 counts as one), or 10 to one super admin or room server account from all addresses together. Wait 15 minutes.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"Signing in"
+				],
+				"operationId": "authentication.remove",
+				"summary": "Sign out",
+				"x-feathers-method": "remove",
+				"x-access": {
+					"superAdmin": "Allowed, for themselves.",
+					"tenantAdmin": "Allowed, for themselves.",
+					"roomOwner": "Allowed, for themselves.",
+					"user": "Allowed, for themselves."
+				},
+				"description": "Send the token in the `Authorization` header. The server keeps no sessions, so this does not make the token invalid: it stays valid until it expires. Clients sign out by forgetting it. Over socket.io it also ends the connection's sign-in.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Allowed, for themselves. |\n| Tenant admin or owner | Allowed, for themselves. |\n| Room owner | Allowed, for themselves. |\n| Other user of the tenant | Allowed, for themselves. |",
+				"responses": {
+					"200": {
+						"description": "The token's authentication, as when signing in with `jwt`.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AuthenticationResult"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/token-refresh": {
+			"post": {
+				"tags": [
+					"Token refresh"
+				],
+				"operationId": "token-refresh.create",
+				"summary": "Get a new access token",
+				"x-feathers-method": "create",
+				"x-access": {
+					"superAdmin": "Allowed, for themselves.",
+					"tenantAdmin": "Allowed, for themselves.",
+					"roomOwner": "Allowed, for themselves.",
+					"user": "Allowed, for themselves."
+				},
+				"description": "For users who signed in through their tenant's identity provider, the tenant's rules (`rules`) are checked again.\n\n**Request body**\n\nNone; an empty object `{}` is fine.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Allowed, for themselves. |\n| Tenant admin or owner | Allowed, for themselves. |\n| Room owner | Allowed, for themselves. |\n| Other user of the tenant | Allowed, for themselves. |",
+				"responses": {
+					"201": {
+						"description": "The new token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TokenRefreshResult"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token, or the session has passed its maximum age (\"Session expired, sign in again\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The tenant's rules now refuse the user (\"Action not allowed by rule\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/oauth/{provider}": {
+			"get": {
+				"tags": [
+					"Sign-in through an identity provider"
+				],
+				"operationId": "oauth/:provider.find",
+				"summary": "Start a sign-in",
+				"x-feathers-method": "find",
+				"x-access": {
+					"anonymous": "Allowed: this is how a sign-in starts.",
+					"superAdmin": "The same as without sign-in; the token is not used.",
+					"tenantAdmin": "The same as without sign-in; the token is not used.",
+					"roomOwner": "The same as without sign-in; the token is not used.",
+					"user": "The same as without sign-in; the token is not used."
+				},
+				"security": [
+					{},
+					{
+						"bearerAuth": []
+					}
+				],
+				"description": "Refusals, each as a redirect to `/auth/callback?error=<message>`:\n\n- \"Missing tenantId\", \"Invalid tenantId\" (not a plain decimal number);\n- \"Missing OAuth configuration\": the tenant has no complete identity provider entry;\n- \"Sign in was started without an origin, reload the page and try again\", \"… from an invalid origin\",\n  \"… from a page without https\", \"… from a site that does not belong to this tenant\".\n\nWhen the tenant's identity provider was added since the server started, the first answer redirects to the same\naddress again, with `oauthReload=1` added; that request then goes on to the identity provider.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Without sign-in | Allowed: this is how a sign-in starts. |\n| Super admin | The same as without sign-in; the token is not used. |\n| Tenant admin or owner | The same as without sign-in; the token is not used. |\n| Room owner | The same as without sign-in; the token is not used. |\n| Other user of the tenant | The same as without sign-in; the token is not used. |",
+				"parameters": [
+					{
+						"name": "provider",
+						"in": "path",
+						"required": true,
+						"description": "Write `tenant`. The identity provider is the one of the tenant named by `tenantId`.",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "tenantId",
+						"in": "query",
+						"required": true,
+						"schema": {
+							"pattern": "^[1-9][0-9]*$",
+							"description": "The tenant whose identity provider signs the user in.",
+							"type": "string"
+						}
+					},
+					{
+						"name": "origin",
+						"in": "query",
+						"required": true,
+						"schema": {
+							"description": "The origin of the page that started the sign-in, for example `https://rooms.example.edu`. It must use https and be a host name of the tenant (`tenantFQDNs`); the token goes to this origin only.",
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"303": {
+						"description": "Redirect to the identity provider. A session cookie keeps the state for the callback.",
+						"headers": {
+							"Location": {
+								"description": "The identity provider's `authorize_url`, with `client_id`, `redirect_uri`, `scope`, `state` and `nonce`; or `/auth/callback?error=<message>`.",
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"Sign-in through an identity provider"
+				],
+				"operationId": "oauth/:provider.create",
+				"summary": "Refused",
+				"x-feathers-method": "create",
+				"x-access": {
+					"anonymous": "Refused.",
+					"superAdmin": "The same as without sign-in; the token is not used.",
+					"tenantAdmin": "The same as without sign-in; the token is not used.",
+					"roomOwner": "The same as without sign-in; the token is not used.",
+					"user": "The same as without sign-in; the token is not used."
+				},
+				"security": [
+					{},
+					{
+						"bearerAuth": []
+					}
+				],
+				"description": "Not a way to sign in: every sign-in starts with `GET /oauth/tenant`.\n\n**Request body**\n\nNot read.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Without sign-in | Refused. |\n| Super admin | The same as without sign-in; the token is not used. |\n| Tenant admin or owner | The same as without sign-in; the token is not used. |\n| Room owner | The same as without sign-in; the token is not used. |\n| Other user of the tenant | The same as without sign-in; the token is not used. |",
+				"parameters": [
+					{
+						"name": "provider",
+						"in": "path",
+						"required": true,
+						"description": "Write `tenant`. The identity provider is the one of the tenant named by `tenantId`.",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"303": {
+						"description": "Always refused: redirects to the sign-in page of this server, `/auth/callback?error=<message>` with \"Not allowed\".",
+						"headers": {
+							"Location": {
+								"description": "`/auth/callback?error=Not%20allowed`",
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/oauth/{provider}/{id}": {
+			"get": {
+				"tags": [
+					"Sign-in through an identity provider"
+				],
+				"operationId": "oauth/:provider.get",
+				"summary": "Refused",
+				"x-feathers-method": "get",
+				"x-access": {
+					"anonymous": "Refused.",
+					"superAdmin": "The same as without sign-in; the token is not used.",
+					"tenantAdmin": "The same as without sign-in; the token is not used.",
+					"roomOwner": "The same as without sign-in; the token is not used.",
+					"user": "The same as without sign-in; the token is not used."
+				},
+				"security": [
+					{},
+					{
+						"bearerAuth": []
+					}
+				],
+				"description": "Not a way to sign in: every sign-in starts with `GET /oauth/tenant`.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Without sign-in | Refused. |\n| Super admin | The same as without sign-in; the token is not used. |\n| Tenant admin or owner | The same as without sign-in; the token is not used. |\n| Room owner | The same as without sign-in; the token is not used. |\n| Other user of the tenant | The same as without sign-in; the token is not used. |",
+				"parameters": [
+					{
+						"name": "provider",
+						"in": "path",
+						"required": true,
+						"description": "Write `tenant`. The identity provider is the one of the tenant named by `tenantId`.",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"description": "Any value.",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"303": {
+						"description": "Always refused: redirects to the sign-in page of this server, `/auth/callback?error=<message>` with \"Not allowed\".",
+						"headers": {
+							"Location": {
+								"description": "`/auth/callback?error=Not%20allowed`",
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/oauth/{provider}/callback": {
+			"get": {
+				"tags": [
+					"Sign-in through an identity provider: callback"
+				],
+				"operationId": "oauth/:provider/callback.find",
+				"summary": "Come back from the identity provider",
+				"x-feathers-method": "find",
+				"x-access": {
+					"anonymous": "Allowed.",
+					"superAdmin": "The same as without sign-in; the token is not used.",
+					"tenantAdmin": "The same as without sign-in; the token is not used.",
+					"roomOwner": "The same as without sign-in; the token is not used.",
+					"user": "The same as without sign-in; the token is not used."
+				},
+				"security": [
+					{},
+					{
+						"bearerAuth": []
+					}
+				],
+				"description": "Where the identity provider sends the browser back to, in the same browser session as the start. Refusals, as a\nredirect to `/auth/callback?error=<message>`:\n\n- \"Invalid OAuth callback\": neither a `code` nor an `error`, or tokens in the request (`access_token`, `id_token`,\n  `refresh_token`), which are never taken from the browser;\n- \"Sign in at the identity provider failed. Ask your administrator.\": the identity provider answered with an\n  error, or exchanging the code failed;\n- \"Action not allowed by rule\": the tenant's rules (`rules`) refuse the user;\n- the origin refusals of the start, when the origin is checked again.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Without sign-in | Allowed. |\n| Super admin | The same as without sign-in; the token is not used. |\n| Tenant admin or owner | The same as without sign-in; the token is not used. |\n| Room owner | The same as without sign-in; the token is not used. |\n| Other user of the tenant | The same as without sign-in; the token is not used. |",
+				"parameters": [
+					{
+						"name": "provider",
+						"in": "path",
+						"required": true,
+						"description": "Write `tenant`. The identity provider is the one of the tenant named by `tenantId`.",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "code",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"description": "The authorization code from the identity provider.",
+							"type": "string"
+						}
+					},
+					{
+						"name": "state",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"description": "The state sent with the start.",
+							"type": "string"
+						}
+					},
+					{
+						"name": "error",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"description": "The identity provider's error, instead of a code.",
+							"type": "string"
+						}
+					},
+					{
+						"name": "error_description",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"303": {
+						"description": "Redirect to the sign-in page of this server. On success it carries a one-time `code` (valid for one minute) that the page exchanges for the access token and hands to the window at the start's `origin`.",
+						"headers": {
+							"Location": {
+								"description": "`/auth/callback?code=<code>`, or `/auth/callback?error=<message>`.",
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "There is no started sign-in in this browser session (\"No valid oAuth response. You must initiate the oAuth flow first\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"Sign-in through an identity provider: callback"
+				],
+				"operationId": "oauth/:provider/callback.create",
+				"summary": "Come back from the identity provider (form post)",
+				"x-feathers-method": "create",
+				"x-access": {
+					"anonymous": "Allowed.",
+					"superAdmin": "The same as without sign-in; the token is not used.",
+					"tenantAdmin": "The same as without sign-in; the token is not used.",
+					"roomOwner": "The same as without sign-in; the token is not used.",
+					"user": "The same as without sign-in; the token is not used."
+				},
+				"security": [
+					{},
+					{
+						"bearerAuth": []
+					}
+				],
+				"description": "For identity providers that post their answer as a form.\n\nWhere the identity provider sends the browser back to, in the same browser session as the start. Refusals, as a\nredirect to `/auth/callback?error=<message>`:\n\n- \"Invalid OAuth callback\": neither a `code` nor an `error`, or tokens in the request (`access_token`, `id_token`,\n  `refresh_token`), which are never taken from the browser;\n- \"Sign in at the identity provider failed. Ask your administrator.\": the identity provider answered with an\n  error, or exchanging the code failed;\n- \"Action not allowed by rule\": the tenant's rules (`rules`) refuse the user;\n- the origin refusals of the start, when the origin is checked again.\n\n**Request body**\n\nThe fields of `find`'s query, in the body.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Without sign-in | Allowed. |\n| Super admin | The same as without sign-in; the token is not used. |\n| Tenant admin or owner | The same as without sign-in; the token is not used. |\n| Room owner | The same as without sign-in; the token is not used. |\n| Other user of the tenant | The same as without sign-in; the token is not used. |",
+				"parameters": [
+					{
+						"name": "provider",
+						"in": "path",
+						"required": true,
+						"description": "Write `tenant`. The identity provider is the one of the tenant named by `tenantId`.",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"303": {
+						"description": "Redirect to the sign-in page of this server. On success it carries a one-time `code` (valid for one minute) that the page exchanges for the access token and hands to the window at the start's `origin`.",
+						"headers": {
+							"Location": {
+								"description": "`/auth/callback?code=<code>`, or `/auth/callback?error=<message>`.",
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "There is no started sign-in in this browser session (\"No valid oAuth response. You must initiate the oAuth flow first\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/tenants": {
 			"get": {
 				"tags": [
@@ -8793,6 +9315,2360 @@
 				}
 			}
 		},
+		"/meetings": {
+			"get": {
+				"tags": [
+					"Meetings"
+				],
+				"operationId": "meetings.find",
+				"summary": "List meetings",
+				"x-feathers-method": "find",
+				"x-access": {
+					"superAdmin": "The meetings of their tenant; a super admin without a tenant, such as the room servers' account, those of all tenants.",
+					"tenantAdmin": "Every meeting of their tenant.",
+					"roomOwner": "The meetings in the rooms they own, and those they organized or are an attendee of.",
+					"user": "The meetings they organized or are an attendee of (as a user, `userId`)."
+				},
+				"description": "The list holds only meetings the caller may see (see the table), whatever the query asks for; for a user of a\ntenant, `tenantId` is always their own.\n\n`upcomingForMe=true` lists the meetings the caller organized or is an attendee of (as a user), that are not\n`CANCELLED` and not over: a single meeting until its `endsAt`, a recurring one while its `recurrenceEnd` is\nlater than now or not set. This is what the client's list of upcoming meetings asks for.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | The meetings of their tenant; a super admin without a tenant, such as the room servers' account, those of all tenants. |\n| Tenant admin or owner | Every meeting of their tenant. |\n| Room owner | The meetings in the rooms they own, and those they organized or are an attendee of. |\n| Other user of the tenant | The meetings they organized or are an attendee of (as a user, `userId`). |",
+				"parameters": [
+					{
+						"name": "$limit",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"minimum": 0,
+							"type": "number"
+						},
+						"description": "Page size. Default and maximum depend on the server configuration."
+					},
+					{
+						"name": "$skip",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"minimum": 0,
+							"type": "number"
+						},
+						"description": "Number of entries to skip."
+					},
+					{
+						"name": "$sort",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"additionalProperties": false,
+							"type": "object",
+							"properties": {
+								"id": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								},
+								"roomId": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								},
+								"tenantId": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								},
+								"organizerId": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								},
+								"uid": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								},
+								"meetingToken": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								},
+								"status": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								}
+							}
+						},
+						"description": "Sort order: `$sort[field]=1` ascending, `-1` descending.",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "$select",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "array",
+							"maxItems": 7,
+							"items": {
+								"type": "string",
+								"enum": [
+									"id",
+									"roomId",
+									"tenantId",
+									"organizerId",
+									"uid",
+									"meetingToken",
+									"status"
+								]
+							}
+						},
+						"description": "Return only these fields: `$select[]=id&$select[]=name`.",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "id",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"description": "Id of the meeting, assigned by the server.",
+									"type": "integer"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"description": "Id of the meeting, assigned by the server.",
+											"type": "integer"
+										},
+										"$gte": {
+											"description": "Id of the meeting, assigned by the server.",
+											"type": "integer"
+										},
+										"$lt": {
+											"description": "Id of the meeting, assigned by the server.",
+											"type": "integer"
+										},
+										"$lte": {
+											"description": "Id of the meeting, assigned by the server.",
+											"type": "integer"
+										},
+										"$ne": {
+											"description": "Id of the meeting, assigned by the server.",
+											"type": "integer"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"description": "Id of the meeting, assigned by the server.",
+												"type": "integer"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"description": "Id of the meeting, assigned by the server.",
+												"type": "integer"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "roomId",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"description": "The room the meeting takes place in. A patch can move the meeting to another room the caller manages.",
+									"type": "integer"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"description": "The room the meeting takes place in. A patch can move the meeting to another room the caller manages.",
+											"type": "integer"
+										},
+										"$gte": {
+											"description": "The room the meeting takes place in. A patch can move the meeting to another room the caller manages.",
+											"type": "integer"
+										},
+										"$lt": {
+											"description": "The room the meeting takes place in. A patch can move the meeting to another room the caller manages.",
+											"type": "integer"
+										},
+										"$lte": {
+											"description": "The room the meeting takes place in. A patch can move the meeting to another room the caller manages.",
+											"type": "integer"
+										},
+										"$ne": {
+											"description": "The room the meeting takes place in. A patch can move the meeting to another room the caller manages.",
+											"type": "integer"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"description": "The room the meeting takes place in. A patch can move the meeting to another room the caller manages.",
+												"type": "integer"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"description": "The room the meeting takes place in. A patch can move the meeting to another room the caller manages.",
+												"type": "integer"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "tenantId",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"description": "The tenant, taken from the user who creates the meeting.",
+									"type": "integer"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"description": "The tenant, taken from the user who creates the meeting.",
+											"type": "integer"
+										},
+										"$gte": {
+											"description": "The tenant, taken from the user who creates the meeting.",
+											"type": "integer"
+										},
+										"$lt": {
+											"description": "The tenant, taken from the user who creates the meeting.",
+											"type": "integer"
+										},
+										"$lte": {
+											"description": "The tenant, taken from the user who creates the meeting.",
+											"type": "integer"
+										},
+										"$ne": {
+											"description": "The tenant, taken from the user who creates the meeting.",
+											"type": "integer"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"description": "The tenant, taken from the user who creates the meeting.",
+												"type": "integer"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"description": "The tenant, taken from the user who creates the meeting.",
+												"type": "integer"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "organizerId",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"description": "The user who created the meeting. Set by the server.",
+									"type": "integer"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"description": "The user who created the meeting. Set by the server.",
+											"type": "integer"
+										},
+										"$gte": {
+											"description": "The user who created the meeting. Set by the server.",
+											"type": "integer"
+										},
+										"$lt": {
+											"description": "The user who created the meeting. Set by the server.",
+											"type": "integer"
+										},
+										"$lte": {
+											"description": "The user who created the meeting. Set by the server.",
+											"type": "integer"
+										},
+										"$ne": {
+											"description": "The user who created the meeting. Set by the server.",
+											"type": "integer"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"description": "The user who created the meeting. Set by the server.",
+												"type": "integer"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"description": "The user who created the meeting. Set by the server.",
+												"type": "integer"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "uid",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"description": "The calendar UID of the meeting (iCalendar `UID`). Set by the server.",
+									"type": "string"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"description": "The calendar UID of the meeting (iCalendar `UID`). Set by the server.",
+											"type": "string"
+										},
+										"$gte": {
+											"description": "The calendar UID of the meeting (iCalendar `UID`). Set by the server.",
+											"type": "string"
+										},
+										"$lt": {
+											"description": "The calendar UID of the meeting (iCalendar `UID`). Set by the server.",
+											"type": "string"
+										},
+										"$lte": {
+											"description": "The calendar UID of the meeting (iCalendar `UID`). Set by the server.",
+											"type": "string"
+										},
+										"$ne": {
+											"description": "The calendar UID of the meeting (iCalendar `UID`). Set by the server.",
+											"type": "string"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"description": "The calendar UID of the meeting (iCalendar `UID`). Set by the server.",
+												"type": "string"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"description": "The calendar UID of the meeting (iCalendar `UID`). Set by the server.",
+												"type": "string"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "meetingToken",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"description": "Set by the server. Part of the invitation link of a meetings-only room.",
+									"type": "string"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"description": "Set by the server. Part of the invitation link of a meetings-only room.",
+											"type": "string"
+										},
+										"$gte": {
+											"description": "Set by the server. Part of the invitation link of a meetings-only room.",
+											"type": "string"
+										},
+										"$lt": {
+											"description": "Set by the server. Part of the invitation link of a meetings-only room.",
+											"type": "string"
+										},
+										"$lte": {
+											"description": "Set by the server. Part of the invitation link of a meetings-only room.",
+											"type": "string"
+										},
+										"$ne": {
+											"description": "Set by the server. Part of the invitation link of a meetings-only room.",
+											"type": "string"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"description": "Set by the server. Part of the invitation link of a meetings-only room.",
+												"type": "string"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"description": "Set by the server. Part of the invitation link of a meetings-only room.",
+												"type": "string"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "status",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string",
+									"enum": [
+										"CONFIRMED",
+										"CANCELLED"
+									],
+									"description": "`CONFIRMED` when created. A patch to `CANCELLED` sends the attendees a cancellation (when the tenant has invitations switched on), and the meeting no longer counts for `upcomingForMe`."
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"type": "string",
+											"enum": [
+												"CONFIRMED",
+												"CANCELLED"
+											],
+											"description": "`CONFIRMED` when created. A patch to `CANCELLED` sends the attendees a cancellation (when the tenant has invitations switched on), and the meeting no longer counts for `upcomingForMe`."
+										},
+										"$gte": {
+											"type": "string",
+											"enum": [
+												"CONFIRMED",
+												"CANCELLED"
+											],
+											"description": "`CONFIRMED` when created. A patch to `CANCELLED` sends the attendees a cancellation (when the tenant has invitations switched on), and the meeting no longer counts for `upcomingForMe`."
+										},
+										"$lt": {
+											"type": "string",
+											"enum": [
+												"CONFIRMED",
+												"CANCELLED"
+											],
+											"description": "`CONFIRMED` when created. A patch to `CANCELLED` sends the attendees a cancellation (when the tenant has invitations switched on), and the meeting no longer counts for `upcomingForMe`."
+										},
+										"$lte": {
+											"type": "string",
+											"enum": [
+												"CONFIRMED",
+												"CANCELLED"
+											],
+											"description": "`CONFIRMED` when created. A patch to `CANCELLED` sends the attendees a cancellation (when the tenant has invitations switched on), and the meeting no longer counts for `upcomingForMe`."
+										},
+										"$ne": {
+											"type": "string",
+											"enum": [
+												"CONFIRMED",
+												"CANCELLED"
+											],
+											"description": "`CONFIRMED` when created. A patch to `CANCELLED` sends the attendees a cancellation (when the tenant has invitations switched on), and the meeting no longer counts for `upcomingForMe`."
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"type": "string",
+												"enum": [
+													"CONFIRMED",
+													"CANCELLED"
+												],
+												"description": "`CONFIRMED` when created. A patch to `CANCELLED` sends the attendees a cancellation (when the tenant has invitations switched on), and the meeting no longer counts for `upcomingForMe`."
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"type": "string",
+												"enum": [
+													"CONFIRMED",
+													"CANCELLED"
+												],
+												"description": "`CONFIRMED` when created. A patch to `CANCELLED` sends the attendees a cancellation (when the tenant has invitations switched on), and the meeting no longer counts for `upcomingForMe`."
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "upcomingForMe",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "boolean"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "One page of entries.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"description": "One page of results. `$limit` and `$skip` choose the page.",
+									"properties": {
+										"total": {
+											"type": "integer",
+											"description": "Number of all matching entries."
+										},
+										"limit": {
+											"type": "integer"
+										},
+										"skip": {
+											"type": "integer"
+										},
+										"data": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/Meeting"
+											}
+										}
+									},
+									"required": [
+										"total",
+										"limit",
+										"skip",
+										"data"
+									]
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"Meetings"
+				],
+				"operationId": "meetings.create",
+				"summary": "Plan a meeting",
+				"x-feathers-method": "create",
+				"x-access": {
+					"superAdmin": "Only in rooms they own, as a room owner.",
+					"tenantAdmin": "In any room of their tenant.",
+					"roomOwner": "In the rooms they own.",
+					"user": "None, also not for meetings they organized or are invited to."
+				},
+				"description": "`roomId` is required. The tenant and the organizer are taken from the caller, who is added as an attendee\nwho has accepted. A room has at most `invites.maxMeetingsPerRoom` meetings that are recurring or have not\nended (server configuration, 100 by default).\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Only in rooms they own, as a room owner. |\n| Tenant admin or owner | In any room of their tenant. |\n| Room owner | In the rooms they own. |\n| Other user of the tenant | None, also not for meetings they organized or are invited to. |",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/MeetingData"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "The new entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Meeting"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "The body does not match the schema, has no `roomId` (\"No room id provided\"), or the room already has as many meetings as allowed (\"A room can have at most … recurring or upcoming meetings …\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The meeting's room is not one the caller owns, and the caller is not an admin of its tenant (\"You are not an owner of this room\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "For the tenant's admins and owners: no such room (\"No record found\"). Everyone else gets the 403 then.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/meetings/{id}": {
+			"get": {
+				"tags": [
+					"Meetings"
+				],
+				"operationId": "meetings.get",
+				"summary": "Get a meeting",
+				"x-feathers-method": "get",
+				"x-access": {
+					"superAdmin": "The meetings of their tenant; a super admin without a tenant, such as the room servers' account, those of all tenants.",
+					"tenantAdmin": "Every meeting of their tenant.",
+					"roomOwner": "The meetings in the rooms they own, and those they organized or are an attendee of.",
+					"user": "The meetings they organized or are an attendee of (as a user, `userId`)."
+				},
+				"description": "**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | The meetings of their tenant; a super admin without a tenant, such as the room servers' account, those of all tenants. |\n| Tenant admin or owner | Every meeting of their tenant. |\n| Room owner | The meetings in the rooms they own, and those they organized or are an attendee of. |\n| Other user of the tenant | The meetings they organized or are an attendee of (as a user, `userId`). |",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Meeting"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No such meeting, one of another tenant, or one the caller may not see (\"Meeting not found\"; for super admins and the tenant's admins and owners \"No record found for id …\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"patch": {
+				"tags": [
+					"Meetings"
+				],
+				"operationId": "meetings.patch",
+				"summary": "Change a meeting",
+				"x-feathers-method": "patch",
+				"x-access": {
+					"superAdmin": "Only in rooms they own, as a room owner.",
+					"tenantAdmin": "In any room of their tenant.",
+					"roomOwner": "In the rooms they own.",
+					"user": "None, also not for meetings they organized or are invited to."
+				},
+				"description": "Changes the fields that are sent, and adds one to `sequence`. Moving the meeting to another room (`roomId`)\nneeds the right for both rooms, and counts against the new room's limit of meetings.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Only in rooms they own, as a room owner. |\n| Tenant admin or owner | In any room of their tenant. |\n| Room owner | In the rooms they own. |\n| Other user of the tenant | None, also not for meetings they organized or are invited to. |",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/MeetingPatch"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The changed entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Meeting"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "The body does not match the schema, or the new room already has as many meetings as allowed.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The meeting's room is not one the caller owns, and the caller is not an admin of its tenant (\"You are not an owner of this room\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No such meeting, or one of another tenant (\"No record found\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"Meetings"
+				],
+				"operationId": "meetings.remove",
+				"summary": "Remove a meeting",
+				"x-feathers-method": "remove",
+				"x-access": {
+					"superAdmin": "Only in rooms they own, as a room owner.",
+					"tenantAdmin": "In any room of their tenant.",
+					"roomOwner": "In the rooms they own.",
+					"user": "None, also not for meetings they organized or are invited to."
+				},
+				"description": "Its attendees and their answers go with it.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Only in rooms they own, as a room owner. |\n| Tenant admin or owner | In any room of their tenant. |\n| Room owner | In the rooms they own. |\n| Other user of the tenant | None, also not for meetings they organized or are invited to. |",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The deleted entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Meeting"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The meeting's room is not one the caller owns, and the caller is not an admin of its tenant (\"You are not an owner of this room\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No such meeting, or one of another tenant (\"No record found\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/meetingAttendees": {
+			"get": {
+				"tags": [
+					"Meeting attendees"
+				],
+				"operationId": "meetingAttendees.find",
+				"summary": "List the attendees of meetings",
+				"x-feathers-method": "find",
+				"x-access": {
+					"superAdmin": "Only for meetings in rooms they own, as a room owner.",
+					"tenantAdmin": "For meetings in any room of their tenant.",
+					"roomOwner": "For meetings in the rooms they own.",
+					"user": "None, also not for meetings they are invited to."
+				},
+				"description": "`meetingId` is required: one id, or several with `$in` (at most 5000). Every meeting named must be one the caller manages.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Only for meetings in rooms they own, as a room owner. |\n| Tenant admin or owner | For meetings in any room of their tenant. |\n| Room owner | For meetings in the rooms they own. |\n| Other user of the tenant | None, also not for meetings they are invited to. |",
+				"parameters": [
+					{
+						"name": "$limit",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"minimum": 0,
+							"type": "number"
+						},
+						"description": "Page size. Default and maximum depend on the server configuration."
+					},
+					{
+						"name": "$skip",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"minimum": 0,
+							"type": "number"
+						},
+						"description": "Number of entries to skip."
+					},
+					{
+						"name": "$sort",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"additionalProperties": false,
+							"type": "object",
+							"properties": {
+								"id": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								},
+								"meetingId": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								},
+								"userId": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								},
+								"email": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								}
+							}
+						},
+						"description": "Sort order: `$sort[field]=1` ascending, `-1` descending.",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "$select",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "array",
+							"maxItems": 4,
+							"items": {
+								"type": "string",
+								"enum": [
+									"id",
+									"meetingId",
+									"userId",
+									"email"
+								]
+							}
+						},
+						"description": "Return only these fields: `$select[]=id&$select[]=name`.",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "id",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"description": "Id of the entry, assigned by the server.",
+									"type": "integer"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"description": "Id of the entry, assigned by the server.",
+											"type": "integer"
+										},
+										"$gte": {
+											"description": "Id of the entry, assigned by the server.",
+											"type": "integer"
+										},
+										"$lt": {
+											"description": "Id of the entry, assigned by the server.",
+											"type": "integer"
+										},
+										"$lte": {
+											"description": "Id of the entry, assigned by the server.",
+											"type": "integer"
+										},
+										"$ne": {
+											"description": "Id of the entry, assigned by the server.",
+											"type": "integer"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"description": "Id of the entry, assigned by the server.",
+												"type": "integer"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"description": "Id of the entry, assigned by the server.",
+												"type": "integer"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "meetingId",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"description": "The meeting.",
+									"type": "integer"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"description": "The meeting.",
+											"type": "integer"
+										},
+										"$gte": {
+											"description": "The meeting.",
+											"type": "integer"
+										},
+										"$lt": {
+											"description": "The meeting.",
+											"type": "integer"
+										},
+										"$lte": {
+											"description": "The meeting.",
+											"type": "integer"
+										},
+										"$ne": {
+											"description": "The meeting.",
+											"type": "integer"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"description": "The meeting.",
+												"type": "integer"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"description": "The meeting.",
+												"type": "integer"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "userId",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"description": "The user, when the attendee is a user of the tenant. Unset for someone invited by address only.",
+									"type": "integer"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"description": "The user, when the attendee is a user of the tenant. Unset for someone invited by address only.",
+											"type": "integer"
+										},
+										"$gte": {
+											"description": "The user, when the attendee is a user of the tenant. Unset for someone invited by address only.",
+											"type": "integer"
+										},
+										"$lt": {
+											"description": "The user, when the attendee is a user of the tenant. Unset for someone invited by address only.",
+											"type": "integer"
+										},
+										"$lte": {
+											"description": "The user, when the attendee is a user of the tenant. Unset for someone invited by address only.",
+											"type": "integer"
+										},
+										"$ne": {
+											"description": "The user, when the attendee is a user of the tenant. Unset for someone invited by address only.",
+											"type": "integer"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"description": "The user, when the attendee is a user of the tenant. Unset for someone invited by address only.",
+												"type": "integer"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"description": "The user, when the attendee is a user of the tenant. Unset for someone invited by address only.",
+												"type": "integer"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "email",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"format": "email",
+									"maxLength": 254,
+									"description": "Where the invitation goes. Stored in lower case; once per meeting.",
+									"type": "string"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"format": "email",
+											"maxLength": 254,
+											"description": "Where the invitation goes. Stored in lower case; once per meeting.",
+											"type": "string"
+										},
+										"$gte": {
+											"format": "email",
+											"maxLength": 254,
+											"description": "Where the invitation goes. Stored in lower case; once per meeting.",
+											"type": "string"
+										},
+										"$lt": {
+											"format": "email",
+											"maxLength": 254,
+											"description": "Where the invitation goes. Stored in lower case; once per meeting.",
+											"type": "string"
+										},
+										"$lte": {
+											"format": "email",
+											"maxLength": 254,
+											"description": "Where the invitation goes. Stored in lower case; once per meeting.",
+											"type": "string"
+										},
+										"$ne": {
+											"format": "email",
+											"maxLength": 254,
+											"description": "Where the invitation goes. Stored in lower case; once per meeting.",
+											"type": "string"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"format": "email",
+												"maxLength": 254,
+												"description": "Where the invitation goes. Stored in lower case; once per meeting.",
+												"type": "string"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"format": "email",
+												"maxLength": 254,
+												"description": "Where the invitation goes. Stored in lower case; once per meeting.",
+												"type": "string"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "One page of entries.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"description": "One page of results. `$limit` and `$skip` choose the page.",
+									"properties": {
+										"total": {
+											"type": "integer",
+											"description": "Number of all matching entries."
+										},
+										"limit": {
+											"type": "integer"
+										},
+										"skip": {
+											"type": "integer"
+										},
+										"data": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/MeetingAttendee"
+											}
+										}
+									},
+									"required": [
+										"total",
+										"limit",
+										"skip",
+										"data"
+									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "The query has no `meetingId` (\"meetingId required\"), or more than 5000.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The meeting's room is not one the caller owns, and the caller is not an admin of its tenant (\"You are not an owner of this room\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "A meeting named does not exist or belongs to another tenant (\"No record found\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"Meeting attendees"
+				],
+				"operationId": "meetingAttendees.create",
+				"summary": "Invite someone to a meeting",
+				"x-feathers-method": "create",
+				"x-access": {
+					"superAdmin": "Only for meetings in rooms they own, as a room owner.",
+					"tenantAdmin": "For meetings in any room of their tenant.",
+					"roomOwner": "For meetings in the rooms they own.",
+					"user": "None, also not for meetings they are invited to."
+				},
+				"description": "One attendee per request. `partstat` starts as `NEEDS-ACTION` and cannot be sent. For everyone but super\nadmins, a `userId` must be a user of the caller's tenant. A meeting has at most\n`invites.maxAttendeesPerMeeting` attendees (server configuration, 300 by default).\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Only for meetings in rooms they own, as a room owner. |\n| Tenant admin or owner | For meetings in any room of their tenant. |\n| Room owner | For meetings in the rooms they own. |\n| Other user of the tenant | None, also not for meetings they are invited to. |",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/MeetingAttendeeData"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "The new entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MeetingAttendee"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "The body does not match the schema or has no `meetingId`, the address is already an attendee of the meeting, or the meeting is full (\"A meeting can have at most … attendees\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The meeting's room is not one the caller owns, and the caller is not an admin of its tenant (\"You are not an owner of this room\"), or `userId` is a user of another tenant (\"userId must belong to your tenant\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No such meeting, or one of another tenant (\"No record found\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"405": {
+						"description": "The body is an array (\"Can not create multiple entries\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/meetingAttendees/{id}": {
+			"get": {
+				"tags": [
+					"Meeting attendees"
+				],
+				"operationId": "meetingAttendees.get",
+				"summary": "Get an attendee",
+				"x-feathers-method": "get",
+				"x-access": {
+					"superAdmin": "Only for meetings in rooms they own, as a room owner.",
+					"tenantAdmin": "For meetings in any room of their tenant.",
+					"roomOwner": "For meetings in the rooms they own.",
+					"user": "None, also not for meetings they are invited to."
+				},
+				"description": "**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Only for meetings in rooms they own, as a room owner. |\n| Tenant admin or owner | For meetings in any room of their tenant. |\n| Room owner | For meetings in the rooms they own. |\n| Other user of the tenant | None, also not for meetings they are invited to. |",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MeetingAttendee"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The meeting's room is not one the caller owns, and the caller is not an admin of its tenant (\"You are not an owner of this room\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No such attendee, or one of another tenant's meeting.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"patch": {
+				"tags": [
+					"Meeting attendees"
+				],
+				"operationId": "meetingAttendees.patch",
+				"summary": "Change an attendee",
+				"x-feathers-method": "patch",
+				"x-access": {
+					"superAdmin": "Only for meetings in rooms they own, as a room owner.",
+					"tenantAdmin": "For meetings in any room of their tenant.",
+					"roomOwner": "For meetings in the rooms they own.",
+					"user": "None, also not for meetings they are invited to."
+				},
+				"description": "Changes the fields that are sent; the meeting cannot be changed. Sends no mail.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Only for meetings in rooms they own, as a room owner. |\n| Tenant admin or owner | For meetings in any room of their tenant. |\n| Room owner | For meetings in the rooms they own. |\n| Other user of the tenant | None, also not for meetings they are invited to. |",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/MeetingAttendeePatch"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The changed entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MeetingAttendee"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "The body does not match the schema.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The meeting's room is not one the caller owns, and the caller is not an admin of its tenant (\"You are not an owner of this room\"), or `userId` is a user of another tenant (\"userId must belong to your tenant\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No such attendee, or one of another tenant's meeting.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"Meeting attendees"
+				],
+				"operationId": "meetingAttendees.remove",
+				"summary": "Take an attendee off a meeting",
+				"x-feathers-method": "remove",
+				"x-access": {
+					"superAdmin": "Only for meetings in rooms they own, as a room owner.",
+					"tenantAdmin": "For meetings in any room of their tenant.",
+					"roomOwner": "For meetings in the rooms they own.",
+					"user": "None, also not for meetings they are invited to."
+				},
+				"description": "Answers for single occurrences (`meetingOccurrenceRsvps`) go with the attendee.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Only for meetings in rooms they own, as a room owner. |\n| Tenant admin or owner | For meetings in any room of their tenant. |\n| Room owner | For meetings in the rooms they own. |\n| Other user of the tenant | None, also not for meetings they are invited to. |",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The deleted entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MeetingAttendee"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The meeting's room is not one the caller owns, and the caller is not an admin of its tenant (\"You are not an owner of this room\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No such attendee, or one of another tenant's meeting.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/meetingOccurrenceRsvps": {
+			"get": {
+				"tags": [
+					"Answers for single occurrences"
+				],
+				"operationId": "meetingOccurrenceRsvps.find",
+				"summary": "List the answers of attendees",
+				"x-feathers-method": "find",
+				"x-access": {
+					"superAdmin": "Only for meetings in rooms they own, as a room owner.",
+					"tenantAdmin": "For meetings in any room of their tenant.",
+					"roomOwner": "For meetings in the rooms they own.",
+					"user": "None, also not for their own answers."
+				},
+				"description": "`meetingAttendeeId` is required: one id, or several with `$in` (at most 5000), so that the answers of all attendees of a meeting come in one request.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Only for meetings in rooms they own, as a room owner. |\n| Tenant admin or owner | For meetings in any room of their tenant. |\n| Room owner | For meetings in the rooms they own. |\n| Other user of the tenant | None, also not for their own answers. |",
+				"parameters": [
+					{
+						"name": "$limit",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"minimum": 0,
+							"type": "number"
+						},
+						"description": "Page size. Default and maximum depend on the server configuration."
+					},
+					{
+						"name": "$skip",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"minimum": 0,
+							"type": "number"
+						},
+						"description": "Number of entries to skip."
+					},
+					{
+						"name": "$sort",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"additionalProperties": false,
+							"type": "object",
+							"properties": {
+								"id": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								},
+								"meetingAttendeeId": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								},
+								"recurrenceId": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								}
+							}
+						},
+						"description": "Sort order: `$sort[field]=1` ascending, `-1` descending.",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "$select",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "array",
+							"maxItems": 3,
+							"items": {
+								"type": "string",
+								"enum": [
+									"id",
+									"meetingAttendeeId",
+									"recurrenceId"
+								]
+							}
+						},
+						"description": "Return only these fields: `$select[]=id&$select[]=name`.",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "id",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"description": "Id of the entry, assigned by the server.",
+									"type": "integer"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"description": "Id of the entry, assigned by the server.",
+											"type": "integer"
+										},
+										"$gte": {
+											"description": "Id of the entry, assigned by the server.",
+											"type": "integer"
+										},
+										"$lt": {
+											"description": "Id of the entry, assigned by the server.",
+											"type": "integer"
+										},
+										"$lte": {
+											"description": "Id of the entry, assigned by the server.",
+											"type": "integer"
+										},
+										"$ne": {
+											"description": "Id of the entry, assigned by the server.",
+											"type": "integer"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"description": "Id of the entry, assigned by the server.",
+												"type": "integer"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"description": "Id of the entry, assigned by the server.",
+												"type": "integer"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "meetingAttendeeId",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"description": "The attendee.",
+									"type": "integer"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"description": "The attendee.",
+											"type": "integer"
+										},
+										"$gte": {
+											"description": "The attendee.",
+											"type": "integer"
+										},
+										"$lt": {
+											"description": "The attendee.",
+											"type": "integer"
+										},
+										"$lte": {
+											"description": "The attendee.",
+											"type": "integer"
+										},
+										"$ne": {
+											"description": "The attendee.",
+											"type": "integer"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"description": "The attendee.",
+												"type": "integer"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"description": "The attendee.",
+												"type": "integer"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "recurrenceId",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"description": "The occurrence: its original start, in milliseconds since 1970-01-01 UTC (the iCalendar RECURRENCE-ID). Once per attendee.",
+									"type": "number"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"description": "The occurrence: its original start, in milliseconds since 1970-01-01 UTC (the iCalendar RECURRENCE-ID). Once per attendee.",
+											"type": "number"
+										},
+										"$gte": {
+											"description": "The occurrence: its original start, in milliseconds since 1970-01-01 UTC (the iCalendar RECURRENCE-ID). Once per attendee.",
+											"type": "number"
+										},
+										"$lt": {
+											"description": "The occurrence: its original start, in milliseconds since 1970-01-01 UTC (the iCalendar RECURRENCE-ID). Once per attendee.",
+											"type": "number"
+										},
+										"$lte": {
+											"description": "The occurrence: its original start, in milliseconds since 1970-01-01 UTC (the iCalendar RECURRENCE-ID). Once per attendee.",
+											"type": "number"
+										},
+										"$ne": {
+											"description": "The occurrence: its original start, in milliseconds since 1970-01-01 UTC (the iCalendar RECURRENCE-ID). Once per attendee.",
+											"type": "number"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"description": "The occurrence: its original start, in milliseconds since 1970-01-01 UTC (the iCalendar RECURRENCE-ID). Once per attendee.",
+												"type": "number"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"description": "The occurrence: its original start, in milliseconds since 1970-01-01 UTC (the iCalendar RECURRENCE-ID). Once per attendee.",
+												"type": "number"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "One page of entries.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"description": "One page of results. `$limit` and `$skip` choose the page.",
+									"properties": {
+										"total": {
+											"type": "integer",
+											"description": "Number of all matching entries."
+										},
+										"limit": {
+											"type": "integer"
+										},
+										"skip": {
+											"type": "integer"
+										},
+										"data": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/MeetingOccurrenceRsvp"
+											}
+										}
+									},
+									"required": [
+										"total",
+										"limit",
+										"skip",
+										"data"
+									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "The query has no `meetingAttendeeId` (\"meetingAttendeeId required\"), or more than 5000.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The meeting's room is not one the caller owns, and the caller is not an admin of its tenant (\"You are not an owner of this room\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "An attendee named does not exist or belongs to another tenant's meeting (\"No record found\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"Answers for single occurrences"
+				],
+				"operationId": "meetingOccurrenceRsvps.create",
+				"summary": "Record an answer for one occurrence",
+				"x-feathers-method": "create",
+				"x-access": {
+					"superAdmin": "Only for meetings in rooms they own, as a room owner.",
+					"tenantAdmin": "For meetings in any room of their tenant.",
+					"roomOwner": "For meetings in the rooms they own.",
+					"user": "None, also not for their own answers."
+				},
+				"description": "**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Only for meetings in rooms they own, as a room owner. |\n| Tenant admin or owner | For meetings in any room of their tenant. |\n| Room owner | For meetings in the rooms they own. |\n| Other user of the tenant | None, also not for their own answers. |",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/MeetingOccurrenceRsvpData"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "The new entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MeetingOccurrenceRsvp"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "The body does not match the schema, or the attendee already has an answer for that occurrence.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The meeting's room is not one the caller owns, and the caller is not an admin of its tenant (\"You are not an owner of this room\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No such attendee, or one of another tenant's meeting (\"No record found\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/meetingOccurrenceRsvps/{id}": {
+			"get": {
+				"tags": [
+					"Answers for single occurrences"
+				],
+				"operationId": "meetingOccurrenceRsvps.get",
+				"summary": "Get an answer",
+				"x-feathers-method": "get",
+				"x-access": {
+					"superAdmin": "Only for meetings in rooms they own, as a room owner.",
+					"tenantAdmin": "For meetings in any room of their tenant.",
+					"roomOwner": "For meetings in the rooms they own.",
+					"user": "None, also not for their own answers."
+				},
+				"description": "**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Only for meetings in rooms they own, as a room owner. |\n| Tenant admin or owner | For meetings in any room of their tenant. |\n| Room owner | For meetings in the rooms they own. |\n| Other user of the tenant | None, also not for their own answers. |",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MeetingOccurrenceRsvp"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The meeting's room is not one the caller owns, and the caller is not an admin of its tenant (\"You are not an owner of this room\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No such answer, or one of another tenant's meeting.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"patch": {
+				"tags": [
+					"Answers for single occurrences"
+				],
+				"operationId": "meetingOccurrenceRsvps.patch",
+				"summary": "Change an answer",
+				"x-feathers-method": "patch",
+				"x-access": {
+					"superAdmin": "Only for meetings in rooms they own, as a room owner.",
+					"tenantAdmin": "For meetings in any room of their tenant.",
+					"roomOwner": "For meetings in the rooms they own.",
+					"user": "None, also not for their own answers."
+				},
+				"description": "Changes `partstat` and the reply fields; the attendee and the occurrence cannot be changed.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Only for meetings in rooms they own, as a room owner. |\n| Tenant admin or owner | For meetings in any room of their tenant. |\n| Room owner | For meetings in the rooms they own. |\n| Other user of the tenant | None, also not for their own answers. |",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/MeetingOccurrenceRsvpPatch"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The changed entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MeetingOccurrenceRsvp"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "The body does not match the schema.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The meeting's room is not one the caller owns, and the caller is not an admin of its tenant (\"You are not an owner of this room\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No such answer, or one of another tenant's meeting.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"Answers for single occurrences"
+				],
+				"operationId": "meetingOccurrenceRsvps.remove",
+				"summary": "Remove an answer",
+				"x-feathers-method": "remove",
+				"x-access": {
+					"superAdmin": "Only for meetings in rooms they own, as a room owner.",
+					"tenantAdmin": "For meetings in any room of their tenant.",
+					"roomOwner": "For meetings in the rooms they own.",
+					"user": "None, also not for their own answers."
+				},
+				"description": "The attendee's answer for the series applies to the occurrence again.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Only for meetings in rooms they own, as a room owner. |\n| Tenant admin or owner | For meetings in any room of their tenant. |\n| Room owner | For meetings in the rooms they own. |\n| Other user of the tenant | None, also not for their own answers. |",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The deleted entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MeetingOccurrenceRsvp"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The meeting's room is not one the caller owns, and the caller is not an admin of its tenant (\"You are not an owner of this room\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No such answer, or one of another tenant's meeting.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/meeting-activity": {
+			"post": {
+				"tags": [
+					"Meeting activity"
+				],
+				"operationId": "meeting-activity.create",
+				"summary": "Report that a meeting's room is in use",
+				"x-feathers-method": "create",
+				"x-access": {
+					"superAdmin": "Allowed (the room servers' account counts as super admin).",
+					"tenantAdmin": "None.",
+					"roomOwner": "None.",
+					"user": "None."
+				},
+				"description": "Marks the meeting of the room that has this `meetingToken`. A token of another room marks nothing.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Allowed (the room servers' account counts as super admin). |\n| Tenant admin or owner | None. |\n| Room owner | None. |\n| Other user of the tenant | None. |",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/MeetingActivityData"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "How many meetings were marked.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MeetingActivityResult"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "The body has no valid `roomId` (\"roomId required\") or no `meetingToken` (\"meetingToken required\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The caller is not a super admin (\"You do not have the correct permissions.\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/invite-server-status": {
+			"get": {
+				"tags": [
+					"Invitation server status"
+				],
+				"operationId": "invite-server-status.find",
+				"summary": "Get the invitation server status",
+				"x-feathers-method": "find",
+				"x-access": {
+					"superAdmin": "Allowed.",
+					"tenantAdmin": "Allowed.",
+					"roomOwner": "None.",
+					"user": "None."
+				},
+				"description": "Takes no query.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Allowed. |\n| Tenant admin or owner | Allowed. |\n| Room owner | None. |\n| Other user of the tenant | None. |",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": "The status: one object, not a page.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/InviteServerStatus"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The caller is not a tenant admin or owner (\"Not a tenant admin\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/tenantOAuths": {
 			"get": {
 				"tags": [
@@ -9333,6 +12209,750 @@
 					}
 				}
 			}
+		},
+		"/rules": {
+			"get": {
+				"tags": [
+					"Rules"
+				],
+				"operationId": "rules.find",
+				"summary": "List rules",
+				"x-feathers-method": "find",
+				"x-access": {
+					"superAdmin": "The rules of all tenants.",
+					"tenantAdmin": "Their tenant's rules.",
+					"roomOwner": "None.",
+					"user": "None."
+				},
+				"description": "For a tenant admin or owner the list holds only their own tenant's rules, whatever the query asks for.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | The rules of all tenants. |\n| Tenant admin or owner | Their tenant's rules. |\n| Room owner | None. |\n| Other user of the tenant | None. |",
+				"parameters": [
+					{
+						"name": "$limit",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"minimum": 0,
+							"type": "number"
+						},
+						"description": "Page size. Default and maximum depend on the server configuration."
+					},
+					{
+						"name": "$skip",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"minimum": 0,
+							"type": "number"
+						},
+						"description": "Number of entries to skip."
+					},
+					{
+						"name": "$sort",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"additionalProperties": false,
+							"type": "object",
+							"properties": {
+								"id": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								},
+								"name": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								},
+								"tenantId": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								},
+								"type": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								}
+							}
+						},
+						"description": "Sort order: `$sort[field]=1` ascending, `-1` descending.",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "$select",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "array",
+							"maxItems": 4,
+							"items": {
+								"type": "string",
+								"enum": [
+									"id",
+									"name",
+									"tenantId",
+									"type"
+								]
+							}
+						},
+						"description": "Return only these fields: `$select[]=id&$select[]=name`.",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "id",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"description": "Id of the rule, assigned by the server.",
+									"type": "integer"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"description": "Id of the rule, assigned by the server.",
+											"type": "integer"
+										},
+										"$gte": {
+											"description": "Id of the rule, assigned by the server.",
+											"type": "integer"
+										},
+										"$lt": {
+											"description": "Id of the rule, assigned by the server.",
+											"type": "integer"
+										},
+										"$lte": {
+											"description": "Id of the rule, assigned by the server.",
+											"type": "integer"
+										},
+										"$ne": {
+											"description": "Id of the rule, assigned by the server.",
+											"type": "integer"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"description": "Id of the rule, assigned by the server.",
+												"type": "integer"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"description": "Id of the rule, assigned by the server.",
+												"type": "integer"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "name",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"description": "Name of the rule, for the admins.",
+									"type": "string"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"description": "Name of the rule, for the admins.",
+											"type": "string"
+										},
+										"$gte": {
+											"description": "Name of the rule, for the admins.",
+											"type": "string"
+										},
+										"$lt": {
+											"description": "Name of the rule, for the admins.",
+											"type": "string"
+										},
+										"$lte": {
+											"description": "Name of the rule, for the admins.",
+											"type": "string"
+										},
+										"$ne": {
+											"description": "Name of the rule, for the admins.",
+											"type": "string"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"description": "Name of the rule, for the admins.",
+												"type": "string"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"description": "Name of the rule, for the admins.",
+												"type": "string"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "tenantId",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"description": "The tenant whose sign-ins the rule applies to.",
+									"type": "integer"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"description": "The tenant whose sign-ins the rule applies to.",
+											"type": "integer"
+										},
+										"$gte": {
+											"description": "The tenant whose sign-ins the rule applies to.",
+											"type": "integer"
+										},
+										"$lt": {
+											"description": "The tenant whose sign-ins the rule applies to.",
+											"type": "integer"
+										},
+										"$lte": {
+											"description": "The tenant whose sign-ins the rule applies to.",
+											"type": "integer"
+										},
+										"$ne": {
+											"description": "The tenant whose sign-ins the rule applies to.",
+											"type": "integer"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"description": "The tenant whose sign-ins the rule applies to.",
+												"type": "integer"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"description": "The tenant whose sign-ins the rule applies to.",
+												"type": "integer"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "type",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"description": "`block` or `allow` (may the user sign in), or `gain` (what they get when they do).",
+									"type": "string"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"description": "`block` or `allow` (may the user sign in), or `gain` (what they get when they do).",
+											"type": "string"
+										},
+										"$gte": {
+											"description": "`block` or `allow` (may the user sign in), or `gain` (what they get when they do).",
+											"type": "string"
+										},
+										"$lt": {
+											"description": "`block` or `allow` (may the user sign in), or `gain` (what they get when they do).",
+											"type": "string"
+										},
+										"$lte": {
+											"description": "`block` or `allow` (may the user sign in), or `gain` (what they get when they do).",
+											"type": "string"
+										},
+										"$ne": {
+											"description": "`block` or `allow` (may the user sign in), or `gain` (what they get when they do).",
+											"type": "string"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"description": "`block` or `allow` (may the user sign in), or `gain` (what they get when they do).",
+												"type": "string"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"description": "`block` or `allow` (may the user sign in), or `gain` (what they get when they do).",
+												"type": "string"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "One page of entries.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"description": "One page of results. `$limit` and `$skip` choose the page.",
+									"properties": {
+										"total": {
+											"type": "integer",
+											"description": "Number of all matching entries."
+										},
+										"limit": {
+											"type": "integer"
+										},
+										"skip": {
+											"type": "integer"
+										},
+										"data": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/Rule"
+											}
+										}
+									},
+									"required": [
+										"total",
+										"limit",
+										"skip",
+										"data"
+									]
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The caller is not a tenant admin or owner (\"Not a tenant admin\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"Rules"
+				],
+				"operationId": "rules.create",
+				"summary": "Create a rule",
+				"x-feathers-method": "create",
+				"x-access": {
+					"superAdmin": "In any tenant.",
+					"tenantAdmin": "In their tenant.",
+					"roomOwner": "None.",
+					"user": "None."
+				},
+				"description": "Every field is required. For a tenant admin or owner, `tenantId` is replaced with their own tenant.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | In any tenant. |\n| Tenant admin or owner | In their tenant. |\n| Room owner | None. |\n| Other user of the tenant | None. |",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RuleData"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "The new entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Rule"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "The body does not match the schema, or a rule would grant super admin (\"Rules can no longer grant super admin; make a user super admin directly\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The caller is not a tenant admin or owner (\"Not a tenant admin\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/rules/{id}": {
+			"get": {
+				"tags": [
+					"Rules"
+				],
+				"operationId": "rules.get",
+				"summary": "Get a rule",
+				"x-feathers-method": "get",
+				"x-access": {
+					"superAdmin": "Any rule.",
+					"tenantAdmin": "Their tenant's rules.",
+					"roomOwner": "None.",
+					"user": "None."
+				},
+				"description": "**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Any rule. |\n| Tenant admin or owner | Their tenant's rules. |\n| Room owner | None. |\n| Other user of the tenant | None. |",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Rule"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The caller is not a tenant admin or owner (\"Not a tenant admin\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No such rule, or one of another tenant.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"patch": {
+				"tags": [
+					"Rules"
+				],
+				"operationId": "rules.patch",
+				"summary": "Change a rule",
+				"x-feathers-method": "patch",
+				"x-access": {
+					"superAdmin": "Any rule, also moving it to another tenant.",
+					"tenantAdmin": "Their tenant's rules.",
+					"roomOwner": "None.",
+					"user": "None."
+				},
+				"description": "For a tenant admin or owner, a `tenantId` in the body is replaced with their own tenant.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Any rule, also moving it to another tenant. |\n| Tenant admin or owner | Their tenant's rules. |\n| Room owner | None. |\n| Other user of the tenant | None. |",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RulePatch"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The changed entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Rule"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "The body does not match the schema, or a rule would grant super admin (\"Rules can no longer grant super admin; make a user super admin directly\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The caller is not a tenant admin or owner (\"Not a tenant admin\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No such rule, or one of another tenant.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"Rules"
+				],
+				"operationId": "rules.remove",
+				"summary": "Remove a rule",
+				"x-feathers-method": "remove",
+				"x-access": {
+					"superAdmin": "Any rule.",
+					"tenantAdmin": "Their tenant's rules.",
+					"roomOwner": "None.",
+					"user": "None."
+				},
+				"description": "Takes nothing back that the rule granted.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Any rule. |\n| Tenant admin or owner | Their tenant's rules. |\n| Room owner | None. |\n| Other user of the tenant | None. |",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The deleted entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Rule"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The caller is not a tenant admin or owner (\"Not a tenant admin\"), or the rule belongs to another tenant (\"You are not in the same tenant\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No such rule.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/bot-verify": {
+			"post": {
+				"tags": [
+					"Bot check"
+				],
+				"operationId": "bot-verify.create",
+				"summary": "Check a bot",
+				"x-feathers-method": "create",
+				"x-access": {
+					"superAdmin": "Allowed (the room servers' account counts as super admin).",
+					"tenantAdmin": "None.",
+					"roomOwner": "None.",
+					"user": "None."
+				},
+				"description": "- Policy `disabled`: refused (`botsNotAllowed`).\n- Policy `tokenOnly`: refused without a token (`botsNotAllowed`).\n- Policy `all` and no token: admitted, `verified: false`.\n- With a token (`tokenOnly` or `all`): admitted with `verified: true` when it belongs to an enabled bot key of\n  this tenant and `address` is in that key's ranges; otherwise refused (`botTokenRejected`), without saying why.\n\nAn admitted bot key gets its `lastUsedAt` set.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Allowed (the room servers' account counts as super admin). |\n| Tenant admin or owner | None. |\n| Room owner | None. |\n| Other user of the tenant | None. |",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/BotVerifyData"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Whether the bot may join.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BotVerdict"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "The body has no valid `tenantId` (\"tenantId required\") or no `address` (\"address required\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The caller is not a super admin (\"You do not have the correct permissions.\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No such tenant.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
 		}
 	},
 	"components": {
@@ -9379,6 +12999,139 @@
 				},
 				"required": [
 					"message"
+				]
+			},
+			"LocalAuthentication": {
+				"type": "object",
+				"properties": {
+					"strategy": {
+						"const": "local",
+						"type": "string"
+					},
+					"email": {
+						"description": "The account's e-mail address.",
+						"type": "string"
+					},
+					"password": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"strategy",
+					"email",
+					"password"
+				]
+			},
+			"JwtAuthentication": {
+				"type": "object",
+				"properties": {
+					"strategy": {
+						"const": "jwt",
+						"type": "string"
+					},
+					"accessToken": {
+						"description": "A valid access token.",
+						"type": "string"
+					}
+				},
+				"required": [
+					"strategy",
+					"accessToken"
+				]
+			},
+			"AuthenticationResult": {
+				"type": "object",
+				"properties": {
+					"accessToken": {
+						"description": "The access token (a JWT): send it as `Authorization: Bearer <accessToken>`.",
+						"type": "string"
+					},
+					"authentication": {
+						"type": "object",
+						"properties": {
+							"strategy": {
+								"description": "The strategy that signed the user in.",
+								"type": "string"
+							},
+							"accessToken": {
+								"description": "For `jwt`: the token that was sent.",
+								"type": "string"
+							},
+							"payload": {
+								"description": "The decoded token.",
+								"type": "object",
+								"properties": {
+									"sub": {
+										"description": "The user's id.",
+										"type": "string"
+									},
+									"auth_time": {
+										"description": "When the user signed in (seconds since 1970). Refreshed tokens keep it.",
+										"type": "integer"
+									},
+									"tenantId": {
+										"description": "The user's tenant; `null` for super admins and the room servers' account, `0` for other users without a tenant. The room servers take the token only for rooms of this tenant.",
+										"anyOf": [
+											{
+												"type": "integer"
+											},
+											{
+												"type": "null"
+											}
+										]
+									},
+									"iat": {
+										"description": "Issued at (seconds since 1970).",
+										"type": "integer"
+									},
+									"exp": {
+										"description": "Expires at (seconds since 1970).",
+										"type": "integer"
+									},
+									"aud": {
+										"type": "string"
+									},
+									"jti": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sub",
+									"auth_time",
+									"tenantId",
+									"iat",
+									"exp",
+									"aud",
+									"jti"
+								]
+							}
+						},
+						"required": [
+							"strategy",
+							"payload"
+						]
+					},
+					"user": {
+						"description": "The signed-in user, as `GET /users/{id}` returns it.",
+						"$ref": "#/components/schemas/User"
+					}
+				},
+				"required": [
+					"accessToken",
+					"authentication",
+					"user"
+				]
+			},
+			"TokenRefreshResult": {
+				"type": "object",
+				"properties": {
+					"accessToken": {
+						"description": "A new access token.",
+						"type": "string"
+					}
+				},
+				"required": [
+					"accessToken"
 				]
 			},
 			"Tenant": {
@@ -11448,6 +15201,646 @@
 					"userId"
 				]
 			},
+			"Meeting": {
+				"additionalProperties": false,
+				"type": "object",
+				"properties": {
+					"id": {
+						"description": "Id of the meeting, assigned by the server.",
+						"type": "integer"
+					},
+					"roomId": {
+						"description": "The room the meeting takes place in. A patch can move the meeting to another room the caller manages.",
+						"type": "integer"
+					},
+					"tenantId": {
+						"description": "The tenant, taken from the user who creates the meeting.",
+						"type": "integer"
+					},
+					"organizerId": {
+						"description": "The user who created the meeting. Set by the server.",
+						"type": "integer"
+					},
+					"title": {
+						"description": "Title, shown in the invitation and in the list of upcoming meetings.",
+						"type": "string"
+					},
+					"description": {
+						"description": "Text of the invitation.",
+						"type": "string"
+					},
+					"startsAt": {
+						"minimum": 946684800000,
+						"maximum": 4102444800000,
+						"description": "Start, in milliseconds since 1970-01-01 UTC, between the years 2000 and 2100. For a recurring meeting, the start of the first occurrence.",
+						"type": "number"
+					},
+					"endsAt": {
+						"minimum": 946684800000,
+						"maximum": 4102444800000,
+						"description": "End, in milliseconds since 1970-01-01 UTC; with `startsAt` it gives the length of every occurrence. The server does not check that it is after `startsAt`.",
+						"type": "number"
+					},
+					"timezone": {
+						"description": "The time zone the meeting is planned in (IANA name, for example `Europe/Oslo`). Occurrences of a recurring meeting follow it.",
+						"type": "string"
+					},
+					"locale": {
+						"description": "Language of the invitation mail, for example `en`. Default `en`.",
+						"type": "string"
+					},
+					"uid": {
+						"description": "The calendar UID of the meeting (iCalendar `UID`). Set by the server.",
+						"type": "string"
+					},
+					"meetingToken": {
+						"description": "Set by the server. Part of the invitation link of a meetings-only room.",
+						"type": "string"
+					},
+					"sequence": {
+						"description": "Counts the changes, for calendar updates (iCalendar `SEQUENCE`). Set by the server: every patch adds one, and a value sent is replaced.",
+						"type": "number"
+					},
+					"status": {
+						"type": "string",
+						"enum": [
+							"CONFIRMED",
+							"CANCELLED"
+						],
+						"description": "`CONFIRMED` when created. A patch to `CANCELLED` sends the attendees a cancellation (when the tenant has invitations switched on), and the meeting no longer counts for `upcomingForMe`."
+					},
+					"rrule": {
+						"maxLength": 200,
+						"pattern": "^(?=.*;(COUNT|UNTIL)=)(?!FREQ=DAILY(?=.*;BYDAY=)(?=.*;INTERVAL=([2-9]|[1-9][0-9]{1,2})(;|$)))FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(;(INTERVAL=[1-9][0-9]{0,2}|COUNT=[1-9][0-9]{0,3}|UNTIL=20[0-9]{6}(T[0-9]{6}Z?)?|BYDAY=([+-]?[1-5])?(MO|TU|WE|TH|FR|SA|SU)(,([+-]?[1-5])?(MO|TU|WE|TH|FR|SA|SU))*|WKST=(MO|TU|WE|TH|FR|SA|SU)))*$",
+						"description": "Repeat rule (iCalendar `RRULE`, one line), for example `FREQ=WEEKLY;COUNT=10`. `FREQ` is `DAILY`, `WEEKLY`, `MONTHLY` or `YEARLY`, followed by any of `INTERVAL` (1 to 999), `COUNT` (1 to 9999), `UNTIL` (a date before 2100), `BYDAY` and `WKST`. It must have `COUNT` or `UNTIL`, and `BYDAY` goes with `FREQ=DAILY` only when the interval is 1. A rule stored before these limits is left out of answers, and the meeting shows as a single one.",
+						"type": "string"
+					},
+					"recurrenceEnd": {
+						"description": "End of a recurring meeting, in milliseconds since 1970-01-01 UTC, as the client writes it; the server does not derive it from `rrule`. `upcomingForMe` counts a meeting while this is later than now or not set.",
+						"type": "number"
+					},
+					"recurrenceCount": {
+						"description": "Number of occurrences, as the client writes it. Not used by the server.",
+						"type": "number"
+					},
+					"createdAt": {
+						"description": "Creation time, in milliseconds since 1970-01-01 UTC. Set by the server.",
+						"type": "number"
+					},
+					"updatedAt": {
+						"description": "Time of the last change, in milliseconds since 1970-01-01 UTC. Set by the server.",
+						"type": "number"
+					},
+					"room": {
+						"description": "The meeting's room. For those who manage the room (its owners, the tenant's admins and owners, super admins) the whole room as `rooms` gives it; for anyone else only `id`, `name` and `meetingsOnly`."
+					},
+					"attendees": {
+						"description": "The meeting's attendees with their addresses and answers, as `meetingAttendees` gives them, for everyone who sees the meeting, its attendees included.",
+						"type": "array",
+						"items": {}
+					},
+					"tokenWindow": {
+						"description": "Only in the answer to a query for one `meetingToken` (a plain value): `{ state, startsAt, endsAt }`, with `state` one of `early`, `open` and `over`."
+					}
+				},
+				"required": [
+					"id",
+					"roomId",
+					"tenantId",
+					"organizerId",
+					"title",
+					"startsAt",
+					"endsAt",
+					"timezone",
+					"locale",
+					"uid",
+					"meetingToken",
+					"sequence",
+					"status",
+					"createdAt",
+					"updatedAt"
+				]
+			},
+			"MeetingData": {
+				"additionalProperties": false,
+				"type": "object",
+				"properties": {
+					"roomId": {
+						"description": "The room the meeting takes place in. A patch can move the meeting to another room the caller manages.",
+						"type": "integer"
+					},
+					"title": {
+						"description": "Title, shown in the invitation and in the list of upcoming meetings.",
+						"type": "string"
+					},
+					"description": {
+						"description": "Text of the invitation.",
+						"type": "string"
+					},
+					"startsAt": {
+						"minimum": 946684800000,
+						"maximum": 4102444800000,
+						"description": "Start, in milliseconds since 1970-01-01 UTC, between the years 2000 and 2100. For a recurring meeting, the start of the first occurrence.",
+						"type": "number"
+					},
+					"endsAt": {
+						"minimum": 946684800000,
+						"maximum": 4102444800000,
+						"description": "End, in milliseconds since 1970-01-01 UTC; with `startsAt` it gives the length of every occurrence. The server does not check that it is after `startsAt`.",
+						"type": "number"
+					},
+					"timezone": {
+						"description": "The time zone the meeting is planned in (IANA name, for example `Europe/Oslo`). Occurrences of a recurring meeting follow it.",
+						"type": "string"
+					},
+					"locale": {
+						"description": "Language of the invitation mail, for example `en`. Default `en`.",
+						"type": "string"
+					},
+					"rrule": {
+						"maxLength": 200,
+						"pattern": "^(?=.*;(COUNT|UNTIL)=)(?!FREQ=DAILY(?=.*;BYDAY=)(?=.*;INTERVAL=([2-9]|[1-9][0-9]{1,2})(;|$)))FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(;(INTERVAL=[1-9][0-9]{0,2}|COUNT=[1-9][0-9]{0,3}|UNTIL=20[0-9]{6}(T[0-9]{6}Z?)?|BYDAY=([+-]?[1-5])?(MO|TU|WE|TH|FR|SA|SU)(,([+-]?[1-5])?(MO|TU|WE|TH|FR|SA|SU))*|WKST=(MO|TU|WE|TH|FR|SA|SU)))*$",
+						"description": "Repeat rule (iCalendar `RRULE`, one line), for example `FREQ=WEEKLY;COUNT=10`. `FREQ` is `DAILY`, `WEEKLY`, `MONTHLY` or `YEARLY`, followed by any of `INTERVAL` (1 to 999), `COUNT` (1 to 9999), `UNTIL` (a date before 2100), `BYDAY` and `WKST`. It must have `COUNT` or `UNTIL`, and `BYDAY` goes with `FREQ=DAILY` only when the interval is 1. A rule stored before these limits is left out of answers, and the meeting shows as a single one.",
+						"type": "string"
+					},
+					"recurrenceEnd": {
+						"description": "End of a recurring meeting, in milliseconds since 1970-01-01 UTC, as the client writes it; the server does not derive it from `rrule`. `upcomingForMe` counts a meeting while this is later than now or not set.",
+						"type": "number"
+					},
+					"recurrenceCount": {
+						"description": "Number of occurrences, as the client writes it. Not used by the server.",
+						"type": "number"
+					}
+				},
+				"required": [
+					"roomId",
+					"title",
+					"startsAt",
+					"endsAt",
+					"timezone",
+					"locale"
+				]
+			},
+			"MeetingPatch": {
+				"additionalProperties": false,
+				"type": "object",
+				"properties": {
+					"roomId": {
+						"description": "The room the meeting takes place in. A patch can move the meeting to another room the caller manages.",
+						"type": "integer"
+					},
+					"title": {
+						"description": "Title, shown in the invitation and in the list of upcoming meetings.",
+						"type": "string"
+					},
+					"description": {
+						"description": "Text of the invitation.",
+						"type": "string"
+					},
+					"startsAt": {
+						"minimum": 946684800000,
+						"maximum": 4102444800000,
+						"description": "Start, in milliseconds since 1970-01-01 UTC, between the years 2000 and 2100. For a recurring meeting, the start of the first occurrence.",
+						"type": "number"
+					},
+					"endsAt": {
+						"minimum": 946684800000,
+						"maximum": 4102444800000,
+						"description": "End, in milliseconds since 1970-01-01 UTC; with `startsAt` it gives the length of every occurrence. The server does not check that it is after `startsAt`.",
+						"type": "number"
+					},
+					"timezone": {
+						"description": "The time zone the meeting is planned in (IANA name, for example `Europe/Oslo`). Occurrences of a recurring meeting follow it.",
+						"type": "string"
+					},
+					"locale": {
+						"description": "Language of the invitation mail, for example `en`. Default `en`.",
+						"type": "string"
+					},
+					"sequence": {
+						"description": "Counts the changes, for calendar updates (iCalendar `SEQUENCE`). Set by the server: every patch adds one, and a value sent is replaced.",
+						"type": "number"
+					},
+					"status": {
+						"type": "string",
+						"enum": [
+							"CONFIRMED",
+							"CANCELLED"
+						],
+						"description": "`CONFIRMED` when created. A patch to `CANCELLED` sends the attendees a cancellation (when the tenant has invitations switched on), and the meeting no longer counts for `upcomingForMe`."
+					},
+					"rrule": {
+						"maxLength": 200,
+						"pattern": "^(?=.*;(COUNT|UNTIL)=)(?!FREQ=DAILY(?=.*;BYDAY=)(?=.*;INTERVAL=([2-9]|[1-9][0-9]{1,2})(;|$)))FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(;(INTERVAL=[1-9][0-9]{0,2}|COUNT=[1-9][0-9]{0,3}|UNTIL=20[0-9]{6}(T[0-9]{6}Z?)?|BYDAY=([+-]?[1-5])?(MO|TU|WE|TH|FR|SA|SU)(,([+-]?[1-5])?(MO|TU|WE|TH|FR|SA|SU))*|WKST=(MO|TU|WE|TH|FR|SA|SU)))*$",
+						"description": "Repeat rule (iCalendar `RRULE`, one line), for example `FREQ=WEEKLY;COUNT=10`. `FREQ` is `DAILY`, `WEEKLY`, `MONTHLY` or `YEARLY`, followed by any of `INTERVAL` (1 to 999), `COUNT` (1 to 9999), `UNTIL` (a date before 2100), `BYDAY` and `WKST`. It must have `COUNT` or `UNTIL`, and `BYDAY` goes with `FREQ=DAILY` only when the interval is 1. A rule stored before these limits is left out of answers, and the meeting shows as a single one.",
+						"type": "string"
+					},
+					"recurrenceEnd": {
+						"description": "End of a recurring meeting, in milliseconds since 1970-01-01 UTC, as the client writes it; the server does not derive it from `rrule`. `upcomingForMe` counts a meeting while this is later than now or not set.",
+						"type": "number"
+					},
+					"recurrenceCount": {
+						"description": "Number of occurrences, as the client writes it. Not used by the server.",
+						"type": "number"
+					},
+					"updatedAt": {
+						"description": "Time of the last change, in milliseconds since 1970-01-01 UTC. Set by the server.",
+						"type": "number"
+					}
+				}
+			},
+			"MeetingAttendee": {
+				"additionalProperties": false,
+				"type": "object",
+				"properties": {
+					"id": {
+						"description": "Id of the entry, assigned by the server.",
+						"type": "integer"
+					},
+					"meetingId": {
+						"description": "The meeting.",
+						"type": "integer"
+					},
+					"userId": {
+						"description": "The user, when the attendee is a user of the tenant. Unset for someone invited by address only.",
+						"type": "integer"
+					},
+					"email": {
+						"format": "email",
+						"maxLength": 254,
+						"description": "Where the invitation goes. Stored in lower case; once per meeting.",
+						"type": "string"
+					},
+					"name": {
+						"maxLength": 200,
+						"description": "Name shown in the invitation.",
+						"type": "string"
+					},
+					"partstat": {
+						"type": "string",
+						"enum": [
+							"NEEDS-ACTION",
+							"ACCEPTED",
+							"DECLINED",
+							"TENTATIVE"
+						],
+						"description": "The attendee's answer: `NEEDS-ACTION` until they reply. A reply by mail sets it when the tenant's invitation settings include a mailbox (IMAP). For a recurring meeting, answers for single occurrences are in `meetingOccurrenceRsvps`."
+					},
+					"lastNotifiedSequence": {
+						"description": "The meeting `sequence` the attendee last got an invitation or update for; -1 before the first.",
+						"type": "number"
+					},
+					"replyDtstamp": {
+						"description": "Time stamp (DTSTAMP) of the last reply read, in milliseconds since 1970-01-01 UTC. An older reply is ignored.",
+						"anyOf": [
+							{
+								"type": "number"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"replySequence": {
+						"description": "The meeting `sequence` the last reply was for.",
+						"anyOf": [
+							{
+								"type": "number"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"createdAt": {
+						"description": "Creation time, in milliseconds since 1970-01-01 UTC. Set by the server.",
+						"type": "number"
+					},
+					"updatedAt": {
+						"description": "Time of the last change, in milliseconds since 1970-01-01 UTC. Set by the server.",
+						"type": "number"
+					}
+				},
+				"required": [
+					"id",
+					"meetingId",
+					"email",
+					"partstat",
+					"lastNotifiedSequence",
+					"createdAt",
+					"updatedAt"
+				]
+			},
+			"MeetingAttendeeData": {
+				"additionalProperties": false,
+				"type": "object",
+				"properties": {
+					"meetingId": {
+						"description": "The meeting.",
+						"type": "integer"
+					},
+					"userId": {
+						"description": "The user, when the attendee is a user of the tenant. Unset for someone invited by address only.",
+						"type": "integer"
+					},
+					"email": {
+						"format": "email",
+						"maxLength": 254,
+						"description": "Where the invitation goes. Stored in lower case; once per meeting.",
+						"type": "string"
+					},
+					"name": {
+						"maxLength": 200,
+						"description": "Name shown in the invitation.",
+						"type": "string"
+					}
+				},
+				"required": [
+					"meetingId",
+					"email"
+				]
+			},
+			"MeetingAttendeePatch": {
+				"additionalProperties": false,
+				"type": "object",
+				"properties": {
+					"userId": {
+						"description": "The user, when the attendee is a user of the tenant. Unset for someone invited by address only.",
+						"type": "integer"
+					},
+					"email": {
+						"format": "email",
+						"maxLength": 254,
+						"description": "Where the invitation goes. Stored in lower case; once per meeting.",
+						"type": "string"
+					},
+					"name": {
+						"maxLength": 200,
+						"description": "Name shown in the invitation.",
+						"type": "string"
+					},
+					"partstat": {
+						"type": "string",
+						"enum": [
+							"NEEDS-ACTION",
+							"ACCEPTED",
+							"DECLINED",
+							"TENTATIVE"
+						],
+						"description": "The attendee's answer: `NEEDS-ACTION` until they reply. A reply by mail sets it when the tenant's invitation settings include a mailbox (IMAP). For a recurring meeting, answers for single occurrences are in `meetingOccurrenceRsvps`."
+					},
+					"lastNotifiedSequence": {
+						"description": "The meeting `sequence` the attendee last got an invitation or update for; -1 before the first.",
+						"type": "number"
+					},
+					"replyDtstamp": {
+						"description": "Time stamp (DTSTAMP) of the last reply read, in milliseconds since 1970-01-01 UTC. An older reply is ignored.",
+						"anyOf": [
+							{
+								"type": "number"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"replySequence": {
+						"description": "The meeting `sequence` the last reply was for.",
+						"anyOf": [
+							{
+								"type": "number"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"updatedAt": {
+						"description": "Time of the last change, in milliseconds since 1970-01-01 UTC. Set by the server.",
+						"type": "number"
+					}
+				}
+			},
+			"MeetingOccurrenceRsvp": {
+				"additionalProperties": false,
+				"type": "object",
+				"properties": {
+					"id": {
+						"description": "Id of the entry, assigned by the server.",
+						"type": "integer"
+					},
+					"meetingAttendeeId": {
+						"description": "The attendee.",
+						"type": "integer"
+					},
+					"recurrenceId": {
+						"description": "The occurrence: its original start, in milliseconds since 1970-01-01 UTC (the iCalendar RECURRENCE-ID). Once per attendee.",
+						"type": "number"
+					},
+					"partstat": {
+						"type": "string",
+						"enum": [
+							"NEEDS-ACTION",
+							"ACCEPTED",
+							"DECLINED",
+							"TENTATIVE"
+						],
+						"description": "The attendee's answer for this occurrence."
+					},
+					"replyDtstamp": {
+						"description": "Time stamp (DTSTAMP) of the reply this answer came from, in milliseconds since 1970-01-01 UTC. An older reply is ignored.",
+						"anyOf": [
+							{
+								"type": "number"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"replySequence": {
+						"description": "The meeting `sequence` that reply was for.",
+						"anyOf": [
+							{
+								"type": "number"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"createdAt": {
+						"description": "Creation time, in milliseconds since 1970-01-01 UTC. Set by the server.",
+						"type": "number"
+					},
+					"updatedAt": {
+						"description": "Time of the last change, in milliseconds since 1970-01-01 UTC. Set by the server.",
+						"type": "number"
+					}
+				},
+				"required": [
+					"id",
+					"meetingAttendeeId",
+					"recurrenceId",
+					"partstat",
+					"createdAt",
+					"updatedAt"
+				]
+			},
+			"MeetingOccurrenceRsvpData": {
+				"additionalProperties": false,
+				"type": "object",
+				"properties": {
+					"meetingAttendeeId": {
+						"description": "The attendee.",
+						"type": "integer"
+					},
+					"recurrenceId": {
+						"description": "The occurrence: its original start, in milliseconds since 1970-01-01 UTC (the iCalendar RECURRENCE-ID). Once per attendee.",
+						"type": "number"
+					},
+					"partstat": {
+						"type": "string",
+						"enum": [
+							"NEEDS-ACTION",
+							"ACCEPTED",
+							"DECLINED",
+							"TENTATIVE"
+						],
+						"description": "The attendee's answer for this occurrence."
+					},
+					"replyDtstamp": {
+						"description": "Time stamp (DTSTAMP) of the reply this answer came from, in milliseconds since 1970-01-01 UTC. An older reply is ignored.",
+						"anyOf": [
+							{
+								"type": "number"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"replySequence": {
+						"description": "The meeting `sequence` that reply was for.",
+						"anyOf": [
+							{
+								"type": "number"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"required": [
+					"meetingAttendeeId",
+					"recurrenceId",
+					"partstat"
+				]
+			},
+			"MeetingOccurrenceRsvpPatch": {
+				"additionalProperties": false,
+				"type": "object",
+				"properties": {
+					"partstat": {
+						"type": "string",
+						"enum": [
+							"NEEDS-ACTION",
+							"ACCEPTED",
+							"DECLINED",
+							"TENTATIVE"
+						],
+						"description": "The attendee's answer for this occurrence."
+					},
+					"replyDtstamp": {
+						"description": "Time stamp (DTSTAMP) of the reply this answer came from, in milliseconds since 1970-01-01 UTC. An older reply is ignored.",
+						"anyOf": [
+							{
+								"type": "number"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"replySequence": {
+						"description": "The meeting `sequence` that reply was for.",
+						"anyOf": [
+							{
+								"type": "number"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"updatedAt": {
+						"description": "Time of the last change, in milliseconds since 1970-01-01 UTC. Set by the server.",
+						"type": "number"
+					}
+				}
+			},
+			"MeetingActivityData": {
+				"additionalProperties": false,
+				"type": "object",
+				"properties": {
+					"roomId": {
+						"description": "The room the meeting is in.",
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "string"
+							}
+						]
+					},
+					"meetingToken": {
+						"description": "The meeting's `meetingToken`, from the meeting link.",
+						"type": "string"
+					}
+				},
+				"required": [
+					"roomId",
+					"meetingToken"
+				]
+			},
+			"MeetingActivityResult": {
+				"additionalProperties": false,
+				"type": "object",
+				"properties": {
+					"updated": {
+						"description": "Number of meetings marked: 1, or 0 when no meeting of the room has that token.",
+						"type": "integer"
+					}
+				},
+				"required": [
+					"updated"
+				]
+			},
+			"InviteServerStatus": {
+				"additionalProperties": false,
+				"type": "object",
+				"properties": {
+					"encryptionKey": {
+						"description": "`invites.encryptionKey` is set in the server configuration. Without it invitations are off: no mail is sent and no replies are read.",
+						"type": "boolean"
+					},
+					"rsvpTokenSecret": {
+						"description": "`invites.rsvpTokenSecret` is set in the server configuration. Not needed yet.",
+						"type": "boolean"
+					},
+					"configured": {
+						"description": "Invitations can work: the same as `encryptionKey`.",
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"encryptionKey",
+					"rsvpTokenSecret",
+					"configured"
+				]
+			},
 			"TenantOAuth": {
 				"additionalProperties": false,
 				"type": "object",
@@ -11624,6 +16017,283 @@
 						"type": "boolean"
 					}
 				}
+			},
+			"Rule": {
+				"additionalProperties": false,
+				"type": "object",
+				"properties": {
+					"id": {
+						"description": "Id of the rule, assigned by the server.",
+						"type": "integer"
+					},
+					"name": {
+						"description": "Name of the rule, for the admins.",
+						"type": "string"
+					},
+					"tenantId": {
+						"description": "The tenant whose sign-ins the rule applies to.",
+						"type": "integer"
+					},
+					"parameter": {
+						"description": "The user attribute the rule looks at: `email`, `name`, `ssoId` or `tenantId`. Empty for `anyone`.",
+						"type": "string"
+					},
+					"method": {
+						"description": "How `value` is compared: `equals`, `contains`, `startswith`, `endswith`, or `anyone` (matches everyone, tests nothing). E-mail addresses are compared without regard to case.",
+						"type": "string"
+					},
+					"negate": {
+						"description": "Turns the comparison around (\"does not contain\" and so on).",
+						"type": "boolean"
+					},
+					"value": {
+						"description": "What the attribute is compared with.",
+						"type": "string"
+					},
+					"action": {
+						"description": "For `gain` rules, what the user gets: `groupUsers` (membership of the group in `accessId`), `tenantAdmins` or `tenantOwners`. Empty for `block` and `allow`.",
+						"type": "string"
+					},
+					"type": {
+						"description": "`block` or `allow` (may the user sign in), or `gain` (what they get when they do).",
+						"type": "string"
+					},
+					"accessId": {
+						"description": "For `groupUsers`: the id of the group, a group of the same tenant. Empty otherwise.",
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"tenantId",
+					"parameter",
+					"method",
+					"negate",
+					"value",
+					"action",
+					"type",
+					"accessId"
+				]
+			},
+			"RuleData": {
+				"additionalProperties": false,
+				"type": "object",
+				"properties": {
+					"name": {
+						"description": "Name of the rule, for the admins.",
+						"type": "string"
+					},
+					"tenantId": {
+						"description": "The tenant whose sign-ins the rule applies to.",
+						"type": "integer"
+					},
+					"parameter": {
+						"description": "The user attribute the rule looks at: `email`, `name`, `ssoId` or `tenantId`. Empty for `anyone`.",
+						"type": "string"
+					},
+					"method": {
+						"description": "How `value` is compared: `equals`, `contains`, `startswith`, `endswith`, or `anyone` (matches everyone, tests nothing). E-mail addresses are compared without regard to case.",
+						"type": "string"
+					},
+					"negate": {
+						"description": "Turns the comparison around (\"does not contain\" and so on).",
+						"type": "boolean"
+					},
+					"value": {
+						"description": "What the attribute is compared with.",
+						"type": "string"
+					},
+					"action": {
+						"description": "For `gain` rules, what the user gets: `groupUsers` (membership of the group in `accessId`), `tenantAdmins` or `tenantOwners`. Empty for `block` and `allow`.",
+						"type": "string"
+					},
+					"type": {
+						"description": "`block` or `allow` (may the user sign in), or `gain` (what they get when they do).",
+						"type": "string"
+					},
+					"accessId": {
+						"description": "For `groupUsers`: the id of the group, a group of the same tenant. Empty otherwise.",
+						"type": "string"
+					}
+				},
+				"required": [
+					"name",
+					"tenantId",
+					"parameter",
+					"method",
+					"negate",
+					"value",
+					"action",
+					"type",
+					"accessId"
+				]
+			},
+			"RulePatch": {
+				"additionalProperties": false,
+				"type": "object",
+				"properties": {
+					"name": {
+						"description": "Name of the rule, for the admins.",
+						"type": "string"
+					},
+					"tenantId": {
+						"description": "The tenant whose sign-ins the rule applies to.",
+						"type": "integer"
+					},
+					"parameter": {
+						"description": "The user attribute the rule looks at: `email`, `name`, `ssoId` or `tenantId`. Empty for `anyone`.",
+						"type": "string"
+					},
+					"method": {
+						"description": "How `value` is compared: `equals`, `contains`, `startswith`, `endswith`, or `anyone` (matches everyone, tests nothing). E-mail addresses are compared without regard to case.",
+						"type": "string"
+					},
+					"negate": {
+						"description": "Turns the comparison around (\"does not contain\" and so on).",
+						"type": "boolean"
+					},
+					"value": {
+						"description": "What the attribute is compared with.",
+						"type": "string"
+					},
+					"action": {
+						"description": "For `gain` rules, what the user gets: `groupUsers` (membership of the group in `accessId`), `tenantAdmins` or `tenantOwners`. Empty for `block` and `allow`.",
+						"type": "string"
+					},
+					"type": {
+						"description": "`block` or `allow` (may the user sign in), or `gain` (what they get when they do).",
+						"type": "string"
+					},
+					"accessId": {
+						"description": "For `groupUsers`: the id of the group, a group of the same tenant. Empty otherwise.",
+						"type": "string"
+					}
+				}
+			},
+			"BotVerifyData": {
+				"type": "object",
+				"properties": {
+					"tenantId": {
+						"description": "The tenant of the room the bot connects to.",
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "string"
+							}
+						]
+					},
+					"botToken": {
+						"description": "The token the bot presented, if any.",
+						"type": "string"
+					},
+					"address": {
+						"description": "The IP address the bot connects from.",
+						"type": "string"
+					}
+				},
+				"required": [
+					"tenantId",
+					"address"
+				]
+			},
+			"BotVerdict": {
+				"anyOf": [
+					{
+						"description": "Admitted with a valid bot key of the tenant.",
+						"type": "object",
+						"properties": {
+							"allowed": {
+								"const": true,
+								"type": "boolean"
+							},
+							"verified": {
+								"const": true,
+								"type": "boolean"
+							},
+							"label": {
+								"description": "Label of the bot key that matched.",
+								"type": "string"
+							},
+							"credentialId": {
+								"description": "Id of the bot key that matched.",
+								"type": "integer"
+							},
+							"jobTypes": {
+								"type": "array",
+								"items": {
+									"anyOf": [
+										{
+											"const": "recorder",
+											"type": "string"
+										},
+										{
+											"const": "transcriber",
+											"type": "string"
+										},
+										{
+											"const": "streamer",
+											"type": "string"
+										}
+									]
+								}
+							}
+						},
+						"required": [
+							"allowed",
+							"verified",
+							"label",
+							"credentialId"
+						]
+					},
+					{
+						"description": "Admitted without a token: the tenant lets in any bot (`all`).",
+						"type": "object",
+						"properties": {
+							"allowed": {
+								"const": true,
+								"type": "boolean"
+							},
+							"verified": {
+								"const": false,
+								"type": "boolean"
+							}
+						},
+						"required": [
+							"allowed",
+							"verified"
+						]
+					},
+					{
+						"description": "Refused.",
+						"type": "object",
+						"properties": {
+							"allowed": {
+								"const": false,
+								"type": "boolean"
+							},
+							"reason": {
+								"description": "`botsNotAllowed`: the policy refuses bots (or bots without a token). `botTokenRejected`: the token is unknown, its key is disabled, or the address is outside its ranges; the answer does not say which.",
+								"anyOf": [
+									{
+										"const": "botsNotAllowed",
+										"type": "string"
+									},
+									{
+										"const": "botTokenRejected",
+										"type": "string"
+									}
+								]
+							}
+						},
+						"required": [
+							"allowed",
+							"reason"
+						]
+					}
+				]
 			}
 		}
 	}

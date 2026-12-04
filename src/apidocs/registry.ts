@@ -20,8 +20,21 @@ import { roomOwnerDocs } from '../services/roomOwners/roomOwners.docs';
 import { roomUserRoleDocs } from '../services/roomUserRoles/roomUserRoles.docs';
 import { roomGroupRoleDocs } from '../services/roomGroupRoles/roomGroupRoles.docs';
 import { resolvedUserDocs } from '../services/resolvedUsers/resolvedUsers.docs';
+import { meetingDocs } from '../services/meetings/meetings.docs';
+import { meetingAttendeeDocs } from '../services/meetingAttendees/meetingAttendees.docs';
+import { meetingOccurrenceRsvpDocs } from '../services/meetingOccurrenceRsvps/meetingOccurrenceRsvps.docs';
+import { meetingActivityDocs } from '../services/meetingActivity/meetingActivity.docs';
+import { inviteServerStatusDocs } from '../services/inviteServerStatus/inviteServerStatus.docs';
+import { ruleDocs } from '../services/rules/rules.docs';
+import { botVerifyDocs } from '../services/botVerify/botVerify.docs';
+import { authenticationDocs, tokenRefreshDocs } from '../auth/authentication.docs';
+import { oauthDocs, oauthCallbackDocs } from '../auth/oauth.docs';
 
 export const documentedServices: ServiceDoc[] = [
+	authenticationDocs,
+	tokenRefreshDocs,
+	oauthDocs,
+	oauthCallbackDocs,
 	tenantDocs,
 	tenantFqdnDocs,
 	defaultDocs,
@@ -38,7 +51,14 @@ export const documentedServices: ServiceDoc[] = [
 	rolePermissionDocs,
 	groupDocs,
 	groupUserDocs,
-	tenantOAuthDocs
+	meetingDocs,
+	meetingAttendeeDocs,
+	meetingOccurrenceRsvpDocs,
+	meetingActivityDocs,
+	inviteServerStatusDocs,
+	tenantOAuthDocs,
+	ruleDocs,
+	botVerifyDocs
 ];
 
 // Schemas the documented ones refer to with Type.Ref, until their own services are documented.
