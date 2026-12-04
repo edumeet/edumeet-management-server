@@ -118,5 +118,12 @@ export interface ServiceDoc {
 	 */
 	// eslint-disable-next-line no-unused-vars
 	externalResolver?: { resolve: (data: never, context: never, status?: never) => Promise<unknown> };
+
+	/**
+	 * Values for the sample record the external resolver runs on, for a resolver that drops a
+	 * field only for some values (meetings: an `rrule` it cannot expand). Without them, such a
+	 * field would count as never sent.
+	 */
+	resolverSample?: Record<string, unknown>;
 	methodDocs: Partial<Record<ServiceMethod, MethodDoc>>;
 }

@@ -103,6 +103,10 @@
 			"description": "Who is in a group: one entry per group and user, both of the same tenant. There is no patch."
 		},
 		{
+			"name": "Meetings",
+			"description": "Scheduled meetings in a room, single or recurring (`rrule`). The owners of the room and the admins of its\ntenant plan them; the attendees are in `meetingAttendees`, and answers for single occurrences of a recurring\nmeeting in `meetingOccurrenceRsvps`.\n\nEveryone who sees a meeting sees its attendees (`attendees`), with their addresses and answers, as an invitation\nlists its guests. Changing the attendees goes through `meetingAttendees`.\n\n**Mail.** When the tenant has invitations switched on (`tenantInviteConfigs`), creating a meeting sends the\ninvitations, every change sends the attendees an update (a cancellation when `status` becomes `CANCELLED`),\nand removing it sends them a cancellation. The organizer is an attendee as well and gets the same mail.\n\nUsers without a tenant who are not super admins see no meetings."
+		},
+		{
 			"name": "Meeting attendees",
 			"description": "Who is invited to a meeting: one entry per meeting and e-mail address. An attendee can be a user of the\ntenant (`userId`) or anyone with an address.\n\nOnly the owners of the meeting's room and the admins of its tenant manage attendees. Every request names\nthe meeting, or an attendee by id.\n\n**Mail.** When the tenant has invitations switched on (`tenantInviteConfigs`), adding an attendee sends\nthem the invitation and the other attendees an update; removing one sends them a cancellation and the\nothers an update. Changing an attendee sends nothing."
 		},
@@ -9311,6 +9315,887 @@
 				}
 			}
 		},
+		"/meetings": {
+			"get": {
+				"tags": [
+					"Meetings"
+				],
+				"operationId": "meetings.find",
+				"summary": "List meetings",
+				"x-feathers-method": "find",
+				"x-access": {
+					"superAdmin": "The meetings of their tenant; a super admin without a tenant, such as the room servers' account, those of all tenants.",
+					"tenantAdmin": "Every meeting of their tenant.",
+					"roomOwner": "The meetings in the rooms they own, and those they organized or are an attendee of.",
+					"user": "The meetings they organized or are an attendee of (as a user, `userId`)."
+				},
+				"description": "The list holds only meetings the caller may see (see the table), whatever the query asks for; for a user of a\ntenant, `tenantId` is always their own.\n\n`upcomingForMe=true` lists the meetings the caller organized or is an attendee of (as a user), that are not\n`CANCELLED` and not over: a single meeting until its `endsAt`, a recurring one while its `recurrenceEnd` is\nlater than now or not set. This is what the client's list of upcoming meetings asks for.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | The meetings of their tenant; a super admin without a tenant, such as the room servers' account, those of all tenants. |\n| Tenant admin or owner | Every meeting of their tenant. |\n| Room owner | The meetings in the rooms they own, and those they organized or are an attendee of. |\n| Other user of the tenant | The meetings they organized or are an attendee of (as a user, `userId`). |",
+				"parameters": [
+					{
+						"name": "$limit",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"minimum": 0,
+							"type": "number"
+						},
+						"description": "Page size. Default and maximum depend on the server configuration."
+					},
+					{
+						"name": "$skip",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"minimum": 0,
+							"type": "number"
+						},
+						"description": "Number of entries to skip."
+					},
+					{
+						"name": "$sort",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"additionalProperties": false,
+							"type": "object",
+							"properties": {
+								"id": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								},
+								"roomId": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								},
+								"tenantId": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								},
+								"organizerId": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								},
+								"uid": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								},
+								"meetingToken": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								},
+								"status": {
+									"minimum": -1,
+									"maximum": 1,
+									"type": "integer"
+								}
+							}
+						},
+						"description": "Sort order: `$sort[field]=1` ascending, `-1` descending.",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "$select",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "array",
+							"maxItems": 7,
+							"items": {
+								"type": "string",
+								"enum": [
+									"id",
+									"roomId",
+									"tenantId",
+									"organizerId",
+									"uid",
+									"meetingToken",
+									"status"
+								]
+							}
+						},
+						"description": "Return only these fields: `$select[]=id&$select[]=name`.",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "id",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"description": "Id of the meeting, assigned by the server.",
+									"type": "integer"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"description": "Id of the meeting, assigned by the server.",
+											"type": "integer"
+										},
+										"$gte": {
+											"description": "Id of the meeting, assigned by the server.",
+											"type": "integer"
+										},
+										"$lt": {
+											"description": "Id of the meeting, assigned by the server.",
+											"type": "integer"
+										},
+										"$lte": {
+											"description": "Id of the meeting, assigned by the server.",
+											"type": "integer"
+										},
+										"$ne": {
+											"description": "Id of the meeting, assigned by the server.",
+											"type": "integer"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"description": "Id of the meeting, assigned by the server.",
+												"type": "integer"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"description": "Id of the meeting, assigned by the server.",
+												"type": "integer"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "roomId",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"description": "The room the meeting takes place in. A patch can move the meeting to another room the caller manages.",
+									"type": "integer"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"description": "The room the meeting takes place in. A patch can move the meeting to another room the caller manages.",
+											"type": "integer"
+										},
+										"$gte": {
+											"description": "The room the meeting takes place in. A patch can move the meeting to another room the caller manages.",
+											"type": "integer"
+										},
+										"$lt": {
+											"description": "The room the meeting takes place in. A patch can move the meeting to another room the caller manages.",
+											"type": "integer"
+										},
+										"$lte": {
+											"description": "The room the meeting takes place in. A patch can move the meeting to another room the caller manages.",
+											"type": "integer"
+										},
+										"$ne": {
+											"description": "The room the meeting takes place in. A patch can move the meeting to another room the caller manages.",
+											"type": "integer"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"description": "The room the meeting takes place in. A patch can move the meeting to another room the caller manages.",
+												"type": "integer"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"description": "The room the meeting takes place in. A patch can move the meeting to another room the caller manages.",
+												"type": "integer"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "tenantId",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"description": "The tenant, taken from the user who creates the meeting.",
+									"type": "integer"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"description": "The tenant, taken from the user who creates the meeting.",
+											"type": "integer"
+										},
+										"$gte": {
+											"description": "The tenant, taken from the user who creates the meeting.",
+											"type": "integer"
+										},
+										"$lt": {
+											"description": "The tenant, taken from the user who creates the meeting.",
+											"type": "integer"
+										},
+										"$lte": {
+											"description": "The tenant, taken from the user who creates the meeting.",
+											"type": "integer"
+										},
+										"$ne": {
+											"description": "The tenant, taken from the user who creates the meeting.",
+											"type": "integer"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"description": "The tenant, taken from the user who creates the meeting.",
+												"type": "integer"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"description": "The tenant, taken from the user who creates the meeting.",
+												"type": "integer"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "organizerId",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"description": "The user who created the meeting. Set by the server.",
+									"type": "integer"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"description": "The user who created the meeting. Set by the server.",
+											"type": "integer"
+										},
+										"$gte": {
+											"description": "The user who created the meeting. Set by the server.",
+											"type": "integer"
+										},
+										"$lt": {
+											"description": "The user who created the meeting. Set by the server.",
+											"type": "integer"
+										},
+										"$lte": {
+											"description": "The user who created the meeting. Set by the server.",
+											"type": "integer"
+										},
+										"$ne": {
+											"description": "The user who created the meeting. Set by the server.",
+											"type": "integer"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"description": "The user who created the meeting. Set by the server.",
+												"type": "integer"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"description": "The user who created the meeting. Set by the server.",
+												"type": "integer"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "uid",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"description": "The calendar UID of the meeting (iCalendar `UID`). Set by the server.",
+									"type": "string"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"description": "The calendar UID of the meeting (iCalendar `UID`). Set by the server.",
+											"type": "string"
+										},
+										"$gte": {
+											"description": "The calendar UID of the meeting (iCalendar `UID`). Set by the server.",
+											"type": "string"
+										},
+										"$lt": {
+											"description": "The calendar UID of the meeting (iCalendar `UID`). Set by the server.",
+											"type": "string"
+										},
+										"$lte": {
+											"description": "The calendar UID of the meeting (iCalendar `UID`). Set by the server.",
+											"type": "string"
+										},
+										"$ne": {
+											"description": "The calendar UID of the meeting (iCalendar `UID`). Set by the server.",
+											"type": "string"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"description": "The calendar UID of the meeting (iCalendar `UID`). Set by the server.",
+												"type": "string"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"description": "The calendar UID of the meeting (iCalendar `UID`). Set by the server.",
+												"type": "string"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "meetingToken",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"description": "Set by the server. Part of the invitation link of a meetings-only room.",
+									"type": "string"
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"description": "Set by the server. Part of the invitation link of a meetings-only room.",
+											"type": "string"
+										},
+										"$gte": {
+											"description": "Set by the server. Part of the invitation link of a meetings-only room.",
+											"type": "string"
+										},
+										"$lt": {
+											"description": "Set by the server. Part of the invitation link of a meetings-only room.",
+											"type": "string"
+										},
+										"$lte": {
+											"description": "Set by the server. Part of the invitation link of a meetings-only room.",
+											"type": "string"
+										},
+										"$ne": {
+											"description": "Set by the server. Part of the invitation link of a meetings-only room.",
+											"type": "string"
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"description": "Set by the server. Part of the invitation link of a meetings-only room.",
+												"type": "string"
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"description": "Set by the server. Part of the invitation link of a meetings-only room.",
+												"type": "string"
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "status",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string",
+									"enum": [
+										"CONFIRMED",
+										"CANCELLED"
+									],
+									"description": "`CONFIRMED` when created. A patch to `CANCELLED` sends the attendees a cancellation (when the tenant has invitations switched on), and the meeting no longer counts for `upcomingForMe`."
+								},
+								{
+									"additionalProperties": false,
+									"type": "object",
+									"properties": {
+										"$gt": {
+											"type": "string",
+											"enum": [
+												"CONFIRMED",
+												"CANCELLED"
+											],
+											"description": "`CONFIRMED` when created. A patch to `CANCELLED` sends the attendees a cancellation (when the tenant has invitations switched on), and the meeting no longer counts for `upcomingForMe`."
+										},
+										"$gte": {
+											"type": "string",
+											"enum": [
+												"CONFIRMED",
+												"CANCELLED"
+											],
+											"description": "`CONFIRMED` when created. A patch to `CANCELLED` sends the attendees a cancellation (when the tenant has invitations switched on), and the meeting no longer counts for `upcomingForMe`."
+										},
+										"$lt": {
+											"type": "string",
+											"enum": [
+												"CONFIRMED",
+												"CANCELLED"
+											],
+											"description": "`CONFIRMED` when created. A patch to `CANCELLED` sends the attendees a cancellation (when the tenant has invitations switched on), and the meeting no longer counts for `upcomingForMe`."
+										},
+										"$lte": {
+											"type": "string",
+											"enum": [
+												"CONFIRMED",
+												"CANCELLED"
+											],
+											"description": "`CONFIRMED` when created. A patch to `CANCELLED` sends the attendees a cancellation (when the tenant has invitations switched on), and the meeting no longer counts for `upcomingForMe`."
+										},
+										"$ne": {
+											"type": "string",
+											"enum": [
+												"CONFIRMED",
+												"CANCELLED"
+											],
+											"description": "`CONFIRMED` when created. A patch to `CANCELLED` sends the attendees a cancellation (when the tenant has invitations switched on), and the meeting no longer counts for `upcomingForMe`."
+										},
+										"$in": {
+											"type": "array",
+											"items": {
+												"type": "string",
+												"enum": [
+													"CONFIRMED",
+													"CANCELLED"
+												],
+												"description": "`CONFIRMED` when created. A patch to `CANCELLED` sends the attendees a cancellation (when the tenant has invitations switched on), and the meeting no longer counts for `upcomingForMe`."
+											}
+										},
+										"$nin": {
+											"type": "array",
+											"items": {
+												"type": "string",
+												"enum": [
+													"CONFIRMED",
+													"CANCELLED"
+												],
+												"description": "`CONFIRMED` when created. A patch to `CANCELLED` sends the attendees a cancellation (when the tenant has invitations switched on), and the meeting no longer counts for `upcomingForMe`."
+											}
+										}
+									}
+								}
+							]
+						},
+						"description": "A value, or operators such as `[$in][]=`, `[$ne]=`, `[$gt]=`. See \"Queries\".",
+						"style": "deepObject",
+						"explode": true
+					},
+					{
+						"name": "upcomingForMe",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "boolean"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "One page of entries.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"description": "One page of results. `$limit` and `$skip` choose the page.",
+									"properties": {
+										"total": {
+											"type": "integer",
+											"description": "Number of all matching entries."
+										},
+										"limit": {
+											"type": "integer"
+										},
+										"skip": {
+											"type": "integer"
+										},
+										"data": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/Meeting"
+											}
+										}
+									},
+									"required": [
+										"total",
+										"limit",
+										"skip",
+										"data"
+									]
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"Meetings"
+				],
+				"operationId": "meetings.create",
+				"summary": "Plan a meeting",
+				"x-feathers-method": "create",
+				"x-access": {
+					"superAdmin": "Only in rooms they own, as a room owner.",
+					"tenantAdmin": "In any room of their tenant.",
+					"roomOwner": "In the rooms they own.",
+					"user": "None, also not for meetings they organized or are invited to."
+				},
+				"description": "`roomId` is required. The tenant and the organizer are taken from the caller, who is added as an attendee\nwho has accepted. A room has at most `invites.maxMeetingsPerRoom` meetings that are recurring or have not\nended (server configuration, 100 by default).\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Only in rooms they own, as a room owner. |\n| Tenant admin or owner | In any room of their tenant. |\n| Room owner | In the rooms they own. |\n| Other user of the tenant | None, also not for meetings they organized or are invited to. |",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/MeetingData"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "The new entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Meeting"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "The body does not match the schema, has no `roomId` (\"No room id provided\"), or the room already has as many meetings as allowed (\"A room can have at most … recurring or upcoming meetings …\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The meeting's room is not one the caller owns, and the caller is not an admin of its tenant (\"You are not an owner of this room\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "For the tenant's admins and owners: no such room (\"No record found\"). Everyone else gets the 403 then.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/meetings/{id}": {
+			"get": {
+				"tags": [
+					"Meetings"
+				],
+				"operationId": "meetings.get",
+				"summary": "Get a meeting",
+				"x-feathers-method": "get",
+				"x-access": {
+					"superAdmin": "The meetings of their tenant; a super admin without a tenant, such as the room servers' account, those of all tenants.",
+					"tenantAdmin": "Every meeting of their tenant.",
+					"roomOwner": "The meetings in the rooms they own, and those they organized or are an attendee of.",
+					"user": "The meetings they organized or are an attendee of (as a user, `userId`)."
+				},
+				"description": "**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | The meetings of their tenant; a super admin without a tenant, such as the room servers' account, those of all tenants. |\n| Tenant admin or owner | Every meeting of their tenant. |\n| Room owner | The meetings in the rooms they own, and those they organized or are an attendee of. |\n| Other user of the tenant | The meetings they organized or are an attendee of (as a user, `userId`). |",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Meeting"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No such meeting, one of another tenant, or one the caller may not see (\"Meeting not found\"; for super admins and the tenant's admins and owners \"No record found for id …\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"patch": {
+				"tags": [
+					"Meetings"
+				],
+				"operationId": "meetings.patch",
+				"summary": "Change a meeting",
+				"x-feathers-method": "patch",
+				"x-access": {
+					"superAdmin": "Only in rooms they own, as a room owner.",
+					"tenantAdmin": "In any room of their tenant.",
+					"roomOwner": "In the rooms they own.",
+					"user": "None, also not for meetings they organized or are invited to."
+				},
+				"description": "Changes the fields that are sent, and adds one to `sequence`. Moving the meeting to another room (`roomId`)\nneeds the right for both rooms, and counts against the new room's limit of meetings.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Only in rooms they own, as a room owner. |\n| Tenant admin or owner | In any room of their tenant. |\n| Room owner | In the rooms they own. |\n| Other user of the tenant | None, also not for meetings they organized or are invited to. |",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/MeetingPatch"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The changed entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Meeting"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "The body does not match the schema, or the new room already has as many meetings as allowed.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The meeting's room is not one the caller owns, and the caller is not an admin of its tenant (\"You are not an owner of this room\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No such meeting, or one of another tenant (\"No record found\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"Meetings"
+				],
+				"operationId": "meetings.remove",
+				"summary": "Remove a meeting",
+				"x-feathers-method": "remove",
+				"x-access": {
+					"superAdmin": "Only in rooms they own, as a room owner.",
+					"tenantAdmin": "In any room of their tenant.",
+					"roomOwner": "In the rooms they own.",
+					"user": "None, also not for meetings they organized or are invited to."
+				},
+				"description": "Its attendees and their answers go with it.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Only in rooms they own, as a room owner. |\n| Tenant admin or owner | In any room of their tenant. |\n| Room owner | In the rooms they own. |\n| Other user of the tenant | None, also not for meetings they organized or are invited to. |",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The deleted entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Meeting"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The meeting's room is not one the caller owns, and the caller is not an admin of its tenant (\"You are not an owner of this room\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No such meeting, or one of another tenant (\"No record found\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/meetingAttendees": {
 			"get": {
 				"tags": [
@@ -14315,6 +15200,254 @@
 					"groupId",
 					"userId"
 				]
+			},
+			"Meeting": {
+				"additionalProperties": false,
+				"type": "object",
+				"properties": {
+					"id": {
+						"description": "Id of the meeting, assigned by the server.",
+						"type": "integer"
+					},
+					"roomId": {
+						"description": "The room the meeting takes place in. A patch can move the meeting to another room the caller manages.",
+						"type": "integer"
+					},
+					"tenantId": {
+						"description": "The tenant, taken from the user who creates the meeting.",
+						"type": "integer"
+					},
+					"organizerId": {
+						"description": "The user who created the meeting. Set by the server.",
+						"type": "integer"
+					},
+					"title": {
+						"description": "Title, shown in the invitation and in the list of upcoming meetings.",
+						"type": "string"
+					},
+					"description": {
+						"description": "Text of the invitation.",
+						"type": "string"
+					},
+					"startsAt": {
+						"minimum": 946684800000,
+						"maximum": 4102444800000,
+						"description": "Start, in milliseconds since 1970-01-01 UTC, between the years 2000 and 2100. For a recurring meeting, the start of the first occurrence.",
+						"type": "number"
+					},
+					"endsAt": {
+						"minimum": 946684800000,
+						"maximum": 4102444800000,
+						"description": "End, in milliseconds since 1970-01-01 UTC; with `startsAt` it gives the length of every occurrence. The server does not check that it is after `startsAt`.",
+						"type": "number"
+					},
+					"timezone": {
+						"description": "The time zone the meeting is planned in (IANA name, for example `Europe/Oslo`). Occurrences of a recurring meeting follow it.",
+						"type": "string"
+					},
+					"locale": {
+						"description": "Language of the invitation mail, for example `en`. Default `en`.",
+						"type": "string"
+					},
+					"uid": {
+						"description": "The calendar UID of the meeting (iCalendar `UID`). Set by the server.",
+						"type": "string"
+					},
+					"meetingToken": {
+						"description": "Set by the server. Part of the invitation link of a meetings-only room.",
+						"type": "string"
+					},
+					"sequence": {
+						"description": "Counts the changes, for calendar updates (iCalendar `SEQUENCE`). Set by the server: every patch adds one, and a value sent is replaced.",
+						"type": "number"
+					},
+					"status": {
+						"type": "string",
+						"enum": [
+							"CONFIRMED",
+							"CANCELLED"
+						],
+						"description": "`CONFIRMED` when created. A patch to `CANCELLED` sends the attendees a cancellation (when the tenant has invitations switched on), and the meeting no longer counts for `upcomingForMe`."
+					},
+					"rrule": {
+						"maxLength": 200,
+						"pattern": "^(?=.*;(COUNT|UNTIL)=)(?!FREQ=DAILY(?=.*;BYDAY=)(?=.*;INTERVAL=([2-9]|[1-9][0-9]{1,2})(;|$)))FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(;(INTERVAL=[1-9][0-9]{0,2}|COUNT=[1-9][0-9]{0,3}|UNTIL=20[0-9]{6}(T[0-9]{6}Z?)?|BYDAY=([+-]?[1-5])?(MO|TU|WE|TH|FR|SA|SU)(,([+-]?[1-5])?(MO|TU|WE|TH|FR|SA|SU))*|WKST=(MO|TU|WE|TH|FR|SA|SU)))*$",
+						"description": "Repeat rule (iCalendar `RRULE`, one line), for example `FREQ=WEEKLY;COUNT=10`. `FREQ` is `DAILY`, `WEEKLY`, `MONTHLY` or `YEARLY`, followed by any of `INTERVAL` (1 to 999), `COUNT` (1 to 9999), `UNTIL` (a date before 2100), `BYDAY` and `WKST`. It must have `COUNT` or `UNTIL`, and `BYDAY` goes with `FREQ=DAILY` only when the interval is 1. A rule stored before these limits is left out of answers, and the meeting shows as a single one.",
+						"type": "string"
+					},
+					"recurrenceEnd": {
+						"description": "End of a recurring meeting, in milliseconds since 1970-01-01 UTC, as the client writes it; the server does not derive it from `rrule`. `upcomingForMe` counts a meeting while this is later than now or not set.",
+						"type": "number"
+					},
+					"recurrenceCount": {
+						"description": "Number of occurrences, as the client writes it. Not used by the server.",
+						"type": "number"
+					},
+					"createdAt": {
+						"description": "Creation time, in milliseconds since 1970-01-01 UTC. Set by the server.",
+						"type": "number"
+					},
+					"updatedAt": {
+						"description": "Time of the last change, in milliseconds since 1970-01-01 UTC. Set by the server.",
+						"type": "number"
+					},
+					"room": {
+						"description": "The meeting's room. For those who manage the room (its owners, the tenant's admins and owners, super admins) the whole room as `rooms` gives it; for anyone else only `id`, `name` and `meetingsOnly`."
+					},
+					"attendees": {
+						"description": "The meeting's attendees with their addresses and answers, as `meetingAttendees` gives them, for everyone who sees the meeting, its attendees included.",
+						"type": "array",
+						"items": {}
+					},
+					"tokenWindow": {
+						"description": "Only in the answer to a query for one `meetingToken` (a plain value): `{ state, startsAt, endsAt }`, with `state` one of `early`, `open` and `over`."
+					}
+				},
+				"required": [
+					"id",
+					"roomId",
+					"tenantId",
+					"organizerId",
+					"title",
+					"startsAt",
+					"endsAt",
+					"timezone",
+					"locale",
+					"uid",
+					"meetingToken",
+					"sequence",
+					"status",
+					"createdAt",
+					"updatedAt"
+				]
+			},
+			"MeetingData": {
+				"additionalProperties": false,
+				"type": "object",
+				"properties": {
+					"roomId": {
+						"description": "The room the meeting takes place in. A patch can move the meeting to another room the caller manages.",
+						"type": "integer"
+					},
+					"title": {
+						"description": "Title, shown in the invitation and in the list of upcoming meetings.",
+						"type": "string"
+					},
+					"description": {
+						"description": "Text of the invitation.",
+						"type": "string"
+					},
+					"startsAt": {
+						"minimum": 946684800000,
+						"maximum": 4102444800000,
+						"description": "Start, in milliseconds since 1970-01-01 UTC, between the years 2000 and 2100. For a recurring meeting, the start of the first occurrence.",
+						"type": "number"
+					},
+					"endsAt": {
+						"minimum": 946684800000,
+						"maximum": 4102444800000,
+						"description": "End, in milliseconds since 1970-01-01 UTC; with `startsAt` it gives the length of every occurrence. The server does not check that it is after `startsAt`.",
+						"type": "number"
+					},
+					"timezone": {
+						"description": "The time zone the meeting is planned in (IANA name, for example `Europe/Oslo`). Occurrences of a recurring meeting follow it.",
+						"type": "string"
+					},
+					"locale": {
+						"description": "Language of the invitation mail, for example `en`. Default `en`.",
+						"type": "string"
+					},
+					"rrule": {
+						"maxLength": 200,
+						"pattern": "^(?=.*;(COUNT|UNTIL)=)(?!FREQ=DAILY(?=.*;BYDAY=)(?=.*;INTERVAL=([2-9]|[1-9][0-9]{1,2})(;|$)))FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(;(INTERVAL=[1-9][0-9]{0,2}|COUNT=[1-9][0-9]{0,3}|UNTIL=20[0-9]{6}(T[0-9]{6}Z?)?|BYDAY=([+-]?[1-5])?(MO|TU|WE|TH|FR|SA|SU)(,([+-]?[1-5])?(MO|TU|WE|TH|FR|SA|SU))*|WKST=(MO|TU|WE|TH|FR|SA|SU)))*$",
+						"description": "Repeat rule (iCalendar `RRULE`, one line), for example `FREQ=WEEKLY;COUNT=10`. `FREQ` is `DAILY`, `WEEKLY`, `MONTHLY` or `YEARLY`, followed by any of `INTERVAL` (1 to 999), `COUNT` (1 to 9999), `UNTIL` (a date before 2100), `BYDAY` and `WKST`. It must have `COUNT` or `UNTIL`, and `BYDAY` goes with `FREQ=DAILY` only when the interval is 1. A rule stored before these limits is left out of answers, and the meeting shows as a single one.",
+						"type": "string"
+					},
+					"recurrenceEnd": {
+						"description": "End of a recurring meeting, in milliseconds since 1970-01-01 UTC, as the client writes it; the server does not derive it from `rrule`. `upcomingForMe` counts a meeting while this is later than now or not set.",
+						"type": "number"
+					},
+					"recurrenceCount": {
+						"description": "Number of occurrences, as the client writes it. Not used by the server.",
+						"type": "number"
+					}
+				},
+				"required": [
+					"roomId",
+					"title",
+					"startsAt",
+					"endsAt",
+					"timezone",
+					"locale"
+				]
+			},
+			"MeetingPatch": {
+				"additionalProperties": false,
+				"type": "object",
+				"properties": {
+					"roomId": {
+						"description": "The room the meeting takes place in. A patch can move the meeting to another room the caller manages.",
+						"type": "integer"
+					},
+					"title": {
+						"description": "Title, shown in the invitation and in the list of upcoming meetings.",
+						"type": "string"
+					},
+					"description": {
+						"description": "Text of the invitation.",
+						"type": "string"
+					},
+					"startsAt": {
+						"minimum": 946684800000,
+						"maximum": 4102444800000,
+						"description": "Start, in milliseconds since 1970-01-01 UTC, between the years 2000 and 2100. For a recurring meeting, the start of the first occurrence.",
+						"type": "number"
+					},
+					"endsAt": {
+						"minimum": 946684800000,
+						"maximum": 4102444800000,
+						"description": "End, in milliseconds since 1970-01-01 UTC; with `startsAt` it gives the length of every occurrence. The server does not check that it is after `startsAt`.",
+						"type": "number"
+					},
+					"timezone": {
+						"description": "The time zone the meeting is planned in (IANA name, for example `Europe/Oslo`). Occurrences of a recurring meeting follow it.",
+						"type": "string"
+					},
+					"locale": {
+						"description": "Language of the invitation mail, for example `en`. Default `en`.",
+						"type": "string"
+					},
+					"sequence": {
+						"description": "Counts the changes, for calendar updates (iCalendar `SEQUENCE`). Set by the server: every patch adds one, and a value sent is replaced.",
+						"type": "number"
+					},
+					"status": {
+						"type": "string",
+						"enum": [
+							"CONFIRMED",
+							"CANCELLED"
+						],
+						"description": "`CONFIRMED` when created. A patch to `CANCELLED` sends the attendees a cancellation (when the tenant has invitations switched on), and the meeting no longer counts for `upcomingForMe`."
+					},
+					"rrule": {
+						"maxLength": 200,
+						"pattern": "^(?=.*;(COUNT|UNTIL)=)(?!FREQ=DAILY(?=.*;BYDAY=)(?=.*;INTERVAL=([2-9]|[1-9][0-9]{1,2})(;|$)))FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(;(INTERVAL=[1-9][0-9]{0,2}|COUNT=[1-9][0-9]{0,3}|UNTIL=20[0-9]{6}(T[0-9]{6}Z?)?|BYDAY=([+-]?[1-5])?(MO|TU|WE|TH|FR|SA|SU)(,([+-]?[1-5])?(MO|TU|WE|TH|FR|SA|SU))*|WKST=(MO|TU|WE|TH|FR|SA|SU)))*$",
+						"description": "Repeat rule (iCalendar `RRULE`, one line), for example `FREQ=WEEKLY;COUNT=10`. `FREQ` is `DAILY`, `WEEKLY`, `MONTHLY` or `YEARLY`, followed by any of `INTERVAL` (1 to 999), `COUNT` (1 to 9999), `UNTIL` (a date before 2100), `BYDAY` and `WKST`. It must have `COUNT` or `UNTIL`, and `BYDAY` goes with `FREQ=DAILY` only when the interval is 1. A rule stored before these limits is left out of answers, and the meeting shows as a single one.",
+						"type": "string"
+					},
+					"recurrenceEnd": {
+						"description": "End of a recurring meeting, in milliseconds since 1970-01-01 UTC, as the client writes it; the server does not derive it from `rrule`. `upcomingForMe` counts a meeting while this is later than now or not set.",
+						"type": "number"
+					},
+					"recurrenceCount": {
+						"description": "Number of occurrences, as the client writes it. Not used by the server.",
+						"type": "number"
+					},
+					"updatedAt": {
+						"description": "Time of the last change, in milliseconds since 1970-01-01 UTC. Set by the server.",
+						"type": "number"
+					}
+				}
 			},
 			"MeetingAttendee": {
 				"additionalProperties": false,

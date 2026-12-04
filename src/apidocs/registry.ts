@@ -20,6 +20,7 @@ import { roomOwnerDocs } from '../services/roomOwners/roomOwners.docs';
 import { roomUserRoleDocs } from '../services/roomUserRoles/roomUserRoles.docs';
 import { roomGroupRoleDocs } from '../services/roomGroupRoles/roomGroupRoles.docs';
 import { resolvedUserDocs } from '../services/resolvedUsers/resolvedUsers.docs';
+import { meetingDocs } from '../services/meetings/meetings.docs';
 import { meetingAttendeeDocs } from '../services/meetingAttendees/meetingAttendees.docs';
 import { meetingOccurrenceRsvpDocs } from '../services/meetingOccurrenceRsvps/meetingOccurrenceRsvps.docs';
 import { meetingActivityDocs } from '../services/meetingActivity/meetingActivity.docs';
@@ -50,6 +51,7 @@ export const documentedServices: ServiceDoc[] = [
 	rolePermissionDocs,
 	groupDocs,
 	groupUserDocs,
+	meetingDocs,
 	meetingAttendeeDocs,
 	meetingOccurrenceRsvpDocs,
 	meetingActivityDocs,
