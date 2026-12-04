@@ -10,7 +10,12 @@ const internal = { provider: undefined, query: {} };
 const stamp = `meeting-room-${Date.now()}`;
 const day = 24 * 3600 * 1000;
 
-describe('meetings: the room of a meeting', () => {
+describe('meetings: the room of a meeting', function() {
+	// The setup hashes four passwords and creates rooms, roles and a meeting; on a busy
+	// machine that ran over mocha's 2 s once (MySQL). The limit covers the setup and the tests.
+	// eslint-disable-next-line no-invalid-this
+	this.timeout(20000);
+
 	let tenantId: number;
 	let roomId: number;
 	let otherRoomId: number;
