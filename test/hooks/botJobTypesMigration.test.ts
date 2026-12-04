@@ -6,7 +6,12 @@ const internal = { provider: undefined, query: {} };
 
 // Run against the suite's own database, so it proves the conversion on whichever
 // dialect the suite runs on. The schema is left at the latest migration again.
-describe('the migration to several job types per provider', () => {
+describe('the migration to several job types per provider', function() {
+	// The test runs the migration down and up twice: schema changes are slow on a busy
+	// machine, MySQL most of all. The limit covers the setup and the test.
+	// eslint-disable-next-line no-invalid-this
+	this.timeout(20000);
+
 	let tenantId: number;
 
 	before(async () => {

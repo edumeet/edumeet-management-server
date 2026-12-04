@@ -37,7 +37,11 @@ describe('logout through the identity provider', () => {
 		return new URL(res.headers.location);
 	};
 
-	before(async () => {
+	before(async function() {
+		// Four tenants, three sign-in configurations and a listen: slow on a busy machine.
+		// eslint-disable-next-line no-invalid-this
+		this.timeout(20000);
+
 		const rows: Record<string, ReturnType<typeof idp>> = {
 			withRedirect: idp({ redirect_uri: 'https://tenant.example.edu/mgmt/oauth/tenant/callback' }),
 			withoutRedirect: idp(),
