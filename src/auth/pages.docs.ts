@@ -30,7 +30,7 @@ const callbackPage: RouteDoc = {
 };
 
 const logoutQuerySchema = Type.Object({
-	tenantId: Type.String({ description: 'The tenant whose identity provider the user signed in with.' }),
+	tenantId: Type.String({ pattern: '^[1-9][0-9]*$', description: 'The tenant whose identity provider the user signed in with.' }),
 	// eslint-disable-next-line camelcase
 	id_token_hint: Type.Optional(Type.String({ description: 'The ID token from the sign-in (`idToken` of the sign-in page\'s message), passed on to the identity provider.' }))
 }, { required: [ 'tenantId' ], additionalProperties: false });
@@ -41,7 +41,8 @@ const logoutPage: RouteDoc = {
 	description: [
 		'The room client opens it in a window when a user signs out, as `<managementUrl>/auth/logout`.',
 		'',
-		'- Without a `tenantId`, or with `0` or a value that is not a number: 400.',
+		'- Without a `tenantId` ("tenantId is required"), or with one that is not a positive integer ("tenantId must be a',
+		'  positive integer"): 400, as plain text.',
 		'- When the tenant has no identity provider entry (`tenantOAuths`) with an `end_session_endpoint`: a redirect to',
 		'  the sign-out page `/auth/logout-close`, on the origin of the entry\'s `redirect_uri` if it has one.',
 		'- Otherwise: a redirect to the `end_session_endpoint`, with `post_logout_redirect_uri` (the sign-out page',
@@ -52,7 +53,7 @@ const logoutPage: RouteDoc = {
 	anonymous: 'Anyone may open it.',
 	responses: [
 		{ status: 302, description: 'Redirect to the identity provider\'s logout, or to the sign-out page.', location: 'The `end_session_endpoint` with its parameters, or `/auth/logout-close`.' },
-		{ status: 400, type: 'text/plain', description: 'No usable `tenantId`: "tenantId is required".' }
+		{ status: 400, type: 'text/plain', description: 'Without a `tenantId` ("tenantId is required"), or with one that is not a positive integer ("tenantId must be a positive integer").' }
 	]
 };
 

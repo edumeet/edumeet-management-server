@@ -13058,7 +13058,7 @@
 				],
 				"operationId": "page:/auth/logout",
 				"summary": "Sign out at the identity provider",
-				"description": "The room client opens it in a window when a user signs out, as `<managementUrl>/auth/logout`.\n\n- Without a `tenantId`, or with `0` or a value that is not a number: 400.\n- When the tenant has no identity provider entry (`tenantOAuths`) with an `end_session_endpoint`: a redirect to\n  the sign-out page `/auth/logout-close`, on the origin of the entry's `redirect_uri` if it has one.\n- Otherwise: a redirect to the `end_session_endpoint`, with `post_logout_redirect_uri` (the sign-out page\n  `/auth/logout-close` on the origin of the entry's `redirect_uri`, or of the server's own callback address\n  when the entry has none), `client_id` (the entry's `key`) and, when given, `id_token_hint`.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Without sign-in | Anyone may open it. |\n| Super admin | The same as without sign-in; the token is not used. |\n| Tenant admin or owner | The same as without sign-in; the token is not used. |\n| Room owner | The same as without sign-in; the token is not used. |\n| Other user of the tenant | The same as without sign-in; the token is not used. |",
+				"description": "The room client opens it in a window when a user signs out, as `<managementUrl>/auth/logout`.\n\n- Without a `tenantId` (\"tenantId is required\"), or with one that is not a positive integer (\"tenantId must be a\n  positive integer\"): 400, as plain text.\n- When the tenant has no identity provider entry (`tenantOAuths`) with an `end_session_endpoint`: a redirect to\n  the sign-out page `/auth/logout-close`, on the origin of the entry's `redirect_uri` if it has one.\n- Otherwise: a redirect to the `end_session_endpoint`, with `post_logout_redirect_uri` (the sign-out page\n  `/auth/logout-close` on the origin of the entry's `redirect_uri`, or of the server's own callback address\n  when the entry has none), `client_id` (the entry's `key`) and, when given, `id_token_hint`.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Without sign-in | Anyone may open it. |\n| Super admin | The same as without sign-in; the token is not used. |\n| Tenant admin or owner | The same as without sign-in; the token is not used. |\n| Room owner | The same as without sign-in; the token is not used. |\n| Other user of the tenant | The same as without sign-in; the token is not used. |",
 				"security": [],
 				"parameters": [
 					{
@@ -13066,6 +13066,7 @@
 						"in": "query",
 						"required": true,
 						"schema": {
+							"pattern": "^[1-9][0-9]*$",
 							"description": "The tenant whose identity provider the user signed in with.",
 							"type": "string"
 						}
@@ -13093,7 +13094,7 @@
 						}
 					},
 					"400": {
-						"description": "No usable `tenantId`: \"tenantId is required\".",
+						"description": "Without a `tenantId` (\"tenantId is required\"), or with one that is not a positive integer (\"tenantId must be a positive integer\").",
 						"content": {
 							"text/plain": {
 								"schema": {
