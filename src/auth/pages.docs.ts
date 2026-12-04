@@ -1,5 +1,5 @@
 // API reference for the plain pages the browser opens during sign-in and sign-out
-// (src/authCallback.ts, src/authLogoutClose.ts): see docs/api/README.md.
+// (src/authCallback.ts, src/authLogout.ts, src/authLogoutClose.ts): see docs/api/README.md.
 // Keep it in step with those files; test/apidocs.test.ts fails when the reference is stale.
 import { Type } from '@feathersjs/typebox';
 
@@ -29,6 +29,33 @@ const callbackPage: RouteDoc = {
 	]
 };
 
+const logoutQuerySchema = Type.Object({
+	tenantId: Type.String({ description: 'The tenant whose identity provider the user signed in with.' }),
+	// eslint-disable-next-line camelcase
+	id_token_hint: Type.Optional(Type.String({ description: 'The ID token from the sign-in (`idToken` of the sign-in page\'s message), passed on to the identity provider.' }))
+}, { required: [ 'tenantId' ], additionalProperties: false });
+
+const logoutPage: RouteDoc = {
+	path: '/auth/logout',
+	summary: 'Sign out at the identity provider',
+	description: [
+		'The room client opens it in a window when a user signs out, as `<managementUrl>/auth/logout`.',
+		'',
+		'- Without a `tenantId`, or with `0` or a value that is not a number: 400.',
+		'- When the tenant has no identity provider entry (`tenantOAuths`) with an `end_session_endpoint`: a redirect to',
+		'  the sign-out page `/auth/logout-close`, on the origin of the entry\'s `redirect_uri` if it has one.',
+		'- Otherwise: a redirect to the `end_session_endpoint`, with `post_logout_redirect_uri` (the sign-out page',
+		'  `/auth/logout-close` on the origin of the entry\'s `redirect_uri`, or of the server\'s own callback address',
+		'  when the entry has none), `client_id` (the entry\'s `key`) and, when given, `id_token_hint`.'
+	].join('\n'),
+	query: logoutQuerySchema,
+	anonymous: 'Anyone may open it.',
+	responses: [
+		{ status: 302, description: 'Redirect to the identity provider\'s logout, or to the sign-out page.', location: 'The `end_session_endpoint` with its parameters, or `/auth/logout-close`.' },
+		{ status: 400, type: 'text/plain', description: 'No usable `tenantId`: "tenantId is required".' }
+	]
+};
+
 const logoutClosePage: RouteDoc = {
 	path: '/auth/logout-close',
 	summary: 'Sign-out page: close the window',
@@ -47,5 +74,5 @@ export const pageRoutes: RouteGroup = {
 		'the management server; like every path of the server they are also reachable under the API\'s `/mgmt`.'
 	].join('\n'),
 	after: 'Sign-in through an identity provider: callback',
-	routes: [ callbackPage, logoutClosePage ]
+	routes: [ callbackPage, logoutPage, logoutClosePage ]
 };
