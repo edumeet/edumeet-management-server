@@ -15,7 +15,9 @@ export const inviteConfigSchema = Type.Object({
 	// Guests per meeting, the organizer included; every change re-sends to all of them.
 	maxAttendeesPerMeeting: Type.Optional(Type.Number({ minimum: 1 })),
 	// Recurring or upcoming meetings per room; a change of the room's meetingsOnly re-sends to all.
-	maxMeetingsPerRoom: Type.Optional(Type.Number({ minimum: 1 }))
+	maxMeetingsPerRoom: Type.Optional(Type.Number({ minimum: 1 })),
+	// SMTP and IMAP servers on a private network that tenant invite settings may use.
+	privateHosts: Type.Optional(Type.Array(Type.String()))
 });
 
 // Kept apart from the invites key so either can be rotated on its own.

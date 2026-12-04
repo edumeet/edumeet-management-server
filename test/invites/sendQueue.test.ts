@@ -1,7 +1,10 @@
 import assert from 'assert';
 import { createSendQueue, INVITE_SEND_CONCURRENCY, sendQueueCount, sendThroughMailbox } from '../../src/invites/dispatcher';
+import { mailboxKey } from '../../src/invites/sender';
+import { encrypt } from '../../src/invites/crypto';
 import { limitAttendeesPerMeeting } from '../../src/hooks/limitAttendeesPerMeeting';
-import type { HookContext } from '../../src/declarations';
+import type { Application, HookContext } from '../../src/declarations';
+import type { TenantInviteConfig } from '../../src/services/tenantInviteConfigs/tenantInviteConfigs.schema';
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -55,7 +58,39 @@ describe('invite send queue', () => {
 });
 
 describe('invite send queues per mailbox', () => {
-	const mailbox = (smtpHost: string) => ({ smtpHost, smtpPort: 587, smtpUser: 'invites' });
+	const KEY = 'b'.repeat(64);
+	const app = { get: (key: string) => (key === 'invites' ? { encryptionKey: KEY } : undefined) } as unknown as Application;
+	const config = (smtpHost: string, over: Partial<TenantInviteConfig> = {}) => ({
+		tenantId: 1, smtpHost, smtpPort: 587, smtpSecure: false, smtpUser: 'invites', smtpPass: encrypt('right', KEY), ...over
+	}) as TenantInviteConfig;
+	const mailbox = (smtpHost: string, over: Partial<TenantInviteConfig> = {}) => mailboxKey(app, config(smtpHost, over));
+
+	it('a config that copies another tenant\'s server, port and user gets a queue of its own', async () => {
+		const shared = mailbox('smtp.example');
+
+		// The same mailbox, password included, also for another tenant: one queue.
+		assert.strictEqual(mailbox('smtp.example', { tenantId: 2, smtpPass: encrypt('right', KEY) }), shared);
+		assert.notStrictEqual(mailbox('smtp.example', { tenantId: 2, smtpPass: encrypt('wrong', KEY) }), shared);
+		assert.notStrictEqual(mailbox('smtp.example', { tenantId: 2, smtpSecure: true }), shared);
+
+		const stuck: Array<() => void> = [];
+		const lookAlike = mailbox('smtp.example', { tenantId: 2, smtpPass: encrypt('wrong', KEY) });
+		const hanging = Array.from({ length: INVITE_SEND_CONCURRENCY * 3 }, () =>
+			sendThroughMailbox(lookAlike, () => new Promise<void>((resolve) => stuck.push(resolve))));
+
+		assert.strictEqual(await sendThroughMailbox(shared, async () => 'sent'), 'sent');
+
+		while (stuck.length > 0) {
+			stuck.shift()?.();
+			await tick();
+		}
+
+		await Promise.all(hanging);
+	});
+
+	it('a config whose password cannot be read is queued alone', () => {
+		assert.strictEqual(mailbox('smtp.example', { tenantId: 9, smtpPass: 'not-ciphertext' }), 'unreadable:9');
+	});
 
 	it('a mailbox that cannot be reached does not hold back another one', async () => {
 		const stuck: Array<() => void> = [];

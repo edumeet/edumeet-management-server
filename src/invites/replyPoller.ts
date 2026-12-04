@@ -5,6 +5,7 @@ import type { TenantInviteConfig } from '../services/tenantInviteConfigs/tenantI
 import type { MeetingAttendee } from '../services/meetingAttendees/meetingAttendees.schema';
 import type { MeetingOccurrenceRsvp } from '../services/meetingOccurrenceRsvps/meetingOccurrenceRsvps.schema';
 import { decrypt } from './crypto';
+import { imapConnection } from './mailEgress';
 import { logger } from '../logger';
 
 const DEFAULT_POLL_MS = 60000;
@@ -397,6 +398,8 @@ export const pollOnce = async (app: Application, tenantConfig: TenantInviteConfi
 			host: tenantConfig.imapHost,
 			port: tenantConfig.imapPort ?? 993,
 			secure: tenantConfig.imapSecure ?? true,
+			// The address connected to is checked, and the password is sent only over TLS.
+			...imapConnection(app, tenantConfig.imapHost, Boolean(tenantConfig.imapSecure ?? true)),
 			auth: {
 				user: tenantConfig.imapUser,
 				pass: decrypt(tenantConfig.imapPass, invites.encryptionKey)

@@ -52,7 +52,8 @@
 		"imapPollBootDelayMs": 5000,
 		"imapRetentionDays": 30,
 		"maxAttendeesPerMeeting": 300,
-		"maxMeetingsPerRoom": 100
+		"maxMeetingsPerRoom": 100,
+		"privateHosts": []
 	},
 	"bots": {
 		"encryptionKey": ""

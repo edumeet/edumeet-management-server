@@ -19,6 +19,7 @@ import { isTenantAdmin } from '../../hooks/isTenantAdmin';
 import { iff } from 'feathers-hooks-common';
 import { notSuperAdmin } from '../../hooks/notSuperAdmin';
 import { BadRequest } from '@feathersjs/errors';
+import { mailHostProblem } from '../../invites/mailEgress';
 
 export * from './tenantInviteConfigs.class';
 export * from './tenantInviteConfigs.schema';
@@ -80,6 +81,64 @@ const validateInviteConfigComplete = async (context: HookContext): Promise<HookC
 	return context;
 };
 
+// The rows a patch reaches: the query is limited to the caller's tenant by now.
+const storedRow = async (context: HookContext): Promise<Record<string, unknown>> => {
+	if (context.method !== 'patch' || context.id == null) return {};
+
+	const { tenantId } = context.params.query ?? {};
+
+	return await context.app.service('tenantInviteConfigs').get(context.id, {
+		provider: undefined,
+		query: tenantId === undefined ? {} : { tenantId }
+	}) as Record<string, unknown>;
+};
+
+// Where a password is sent: server, port and TLS mode. A stored row has true or 1, and the
+// IMAP port and TLS mode have defaults when empty.
+const MAIL_SERVERS = [
+	{ name: 'SMTP', host: 'smtpHost', port: 'smtpPort', secure: 'smtpSecure', pass: 'smtpPass', defaultPort: undefined },
+	{ name: 'IMAP', host: 'imapHost', port: 'imapPort', secure: 'imapSecure', pass: 'imapPass', defaultPort: 993 }
+] as const;
+
+const destination = (row: Record<string, unknown>, side: typeof MAIL_SERVERS[number]): string => [
+	String(row[side.host] ?? '').trim()
+		.toLowerCase(),
+	Number(row[side.port] ?? side.defaultPort ?? 0),
+	Boolean(row[side.secure] ?? true)
+].join(' ');
+
+const given = (value: unknown): boolean => typeof value === 'string' && value.trim() !== '';
+
+/**
+ * The passwords are write only, so they must not go to a server other than the one they were
+ * entered for: a change of server, port or TLS mode needs the password again. A server the
+ * tenant admin enters must not be on the server's own networks (checked again when connecting).
+ * Runs after validation and before resolveData, while a password in the request is plain text.
+ */
+export const checkMailServers = async (context: HookContext): Promise<HookContext> => {
+	const data = (context.data ?? {}) as Record<string, unknown>;
+	const existing = await storedRow(context);
+	const merged = { ...existing, ...data };
+
+	for (const side of MAIL_SERVERS) {
+		if (destination(merged, side) === destination(existing, side)) continue;
+
+		const host = String(merged[side.host] ?? '').trim();
+
+		// Cleared: nothing is sent anywhere, and a server set later counts as a change again.
+		if (!host) continue;
+
+		const problem = await mailHostProblem(context.app, host);
+
+		if (problem) throw new BadRequest(`The ${side.name} server ${problem}`);
+
+		if (given(existing[side.pass]) && !given(data[side.pass]))
+			throw new BadRequest(`Enter the ${side.name} password again: it is only sent to the server it was entered for`);
+	}
+
+	return context;
+};
+
 export const tenantInviteConfig = (app: Application) => {
 	app.use(tenantInviteConfigPath, new TenantInviteConfigService(getOptions(app)), {
 		methods: tenantInviteConfigMethods,
@@ -104,12 +163,14 @@ export const tenantInviteConfig = (app: Application) => {
 			create: [
 				iff(notSuperAdmin(), isTenantAdmin),
 				schemaHooks.validateData(tenantInviteConfigDataValidator),
+				checkMailServers,
 				validateInviteConfigComplete,
 				schemaHooks.resolveData(tenantInviteConfigDataResolver)
 			],
 			patch: [
 				iff(notSuperAdmin(), isTenantAdmin),
 				schemaHooks.validateData(tenantInviteConfigPatchValidator),
+				checkMailServers,
 				validateInviteConfigComplete,
 				schemaHooks.resolveData(tenantInviteConfigPatchResolver)
 			],
