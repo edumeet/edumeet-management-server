@@ -72,8 +72,8 @@ describe('meetings: the room of a meeting', () => {
 
 			assert.deepStrictEqual(Object.keys(room).sort(), [ 'id', 'meetingsOnly', 'name' ], who);
 			assert.strictEqual(room.name, `${stamp}-room`, who);
-			// What the client's join link needs for a meetings-only room.
-			assert.strictEqual(room.meetingsOnly, true, who);
+			// What the client's join link needs for a meetings-only room; MySQL returns the flag as 1.
+			assert.strictEqual(Boolean(room.meetingsOnly), true, who);
 			assert.ok(meeting.meetingToken, who);
 		}
 	});
