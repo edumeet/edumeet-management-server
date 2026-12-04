@@ -145,14 +145,17 @@ const pageOf = (name: string) => ({
 const queryParameters = (doc: ServiceDoc): Json[] => {
 	if (!doc.schemas.query) return [];
 
-	const properties = plain(doc.schemas.query).properties as Record<string, Json>;
+	const query = plain(doc.schemas.query);
+	const properties = query.properties as Record<string, Json>;
+	// A filter query has no required fields; a query that is a request's input can (oauth/:provider).
+	const required = (query.required ?? []) as string[];
 	const params: Json[] = [];
 
 	for (const [ name, schema ] of Object.entries(properties)) {
 		if (name === '$and' || name === '$or') continue;
 
 		const isObject = schema.type === 'object' || schema.anyOf?.some((s: Json) => s.type === 'object');
-		const param: Json = { name, in: 'query', required: false, schema: rewriteRefs(schema) };
+		const param: Json = { name, in: 'query', required: required.includes(name), schema: rewriteRefs(schema) };
 
 		if (name === '$limit') param.description = 'Page size. Default and maximum depend on the server configuration.';
 		else if (name === '$skip') param.description = 'Number of entries to skip.';

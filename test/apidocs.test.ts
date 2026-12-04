@@ -85,6 +85,16 @@ describe('API reference (docs/api)', () => {
 			assert.deepStrictEqual(docProblems({ ...oauth, pathParameters: undefined }), [ 'oauth/:provider: path parameter :provider has no description' ]);
 		});
 
+		it('marks the query fields that the query schema requires, and only those', async () => {
+			const spec = await build();
+			const required = (path: string) => (spec.paths[path].get.parameters as Array<{ name: string, in: string, required: boolean }>)
+				.filter((param) => param.in === 'query' && param.required)
+				.map((param) => param.name);
+
+			assert.deepStrictEqual(required('/oauth/{provider}'), [ 'tenantId', 'origin' ]);
+			assert.deepStrictEqual(required('/rules'), []);
+		});
+
 		it('documents a remove without an id, and a create without a body', async () => {
 			const spec = await build();
 

@@ -326,7 +326,7 @@
 					{
 						"name": "tenantId",
 						"in": "query",
-						"required": false,
+						"required": true,
 						"schema": {
 							"pattern": "^[1-9][0-9]*$",
 							"description": "The tenant whose identity provider signs the user in.",
@@ -336,7 +336,7 @@
 					{
 						"name": "origin",
 						"in": "query",
-						"required": false,
+						"required": true,
 						"schema": {
 							"description": "The origin of the page that started the sign-in, for example `https://rooms.example.edu`. It must use https and be a host name of the tenant (`tenantFQDNs`); the token goes to this origin only.",
 							"type": "string"
