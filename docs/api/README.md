@@ -2,6 +2,8 @@
 
 `index.html` is the reference of the management server's REST API. Open it in a browser; it works as a local file. `openapi.json` is the same in OpenAPI 3.1, for other tools.
 
+The reference is published at <https://edumeet.github.io/edumeet-management-server/> as it is on `main`, by [.github/workflows/apidocs-pages.yml](../../.github/workflows/apidocs-pages.yml).
+
 Both are generated. Do not edit them; run `npm run docs:api` and commit the result. `test/apidocs.test.ts` fails when they are stale.
 
 ## Where the content comes from
