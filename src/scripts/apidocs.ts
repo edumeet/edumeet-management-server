@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { buildOpenApi } from '../apidocs/openapi';
-import { documentedServices, referencedSchemas } from '../apidocs/registry';
+import { documentedRoutes, documentedServices, referencedSchemas } from '../apidocs/registry';
 
 export const API_DOCS_DIR = resolve(__dirname, '../../docs/api');
 
@@ -15,7 +15,7 @@ const SCALAR_SRI = 'sha384-L1JnNDE1YhW1+DtFBec/sNUonpzUXyLvYkF21NCjmni3yu/untPXT
 export const generateApiDocs = async (): Promise<{ json: string, html: string }> => {
 	const intro = readFileSync(resolve(API_DOCS_DIR, 'intro.md'), 'utf8');
 	const { version } = JSON.parse(readFileSync(resolve(__dirname, '../../package.json'), 'utf8'));
-	const spec = await buildOpenApi({ intro, version, services: documentedServices, referenced: referencedSchemas });
+	const spec = await buildOpenApi({ intro, version, services: documentedServices, referenced: referencedSchemas, routes: documentedRoutes });
 	const json = `${JSON.stringify(spec, null, '\t') }\n`;
 	// The spec is inlined so the page also works when opened as a local file. '<' is escaped so
 	// no text in the spec can end the script element.

@@ -32,11 +32,15 @@
 		},
 		{
 			"name": "Sign-in through an identity provider",
-			"description": "Users of a tenant with an identity provider (`tenantOAuths`) sign in in the browser: the admin UI opens\n`GET /oauth/tenant?tenantId=<id>&origin=<origin>` in a window. The server sends the browser on to the identity\nprovider, which comes back to `/oauth/tenant/callback`. From there the browser goes to the sign-in page of this\nserver, `/auth/callback`, which hands the access token to the page at `origin` that opened the window.\n\nEvery answer is a redirect (303), also the refusals: those go to `/auth/callback?error=<message>`, which shows\nthe message.\n\n`/auth/callback` is at the root of the host, not under the API's `/mgmt`: the redirects name it that way, and\nedumeet-docker's proxy passes it to the management server."
+			"description": "Users of a tenant with an identity provider (`tenantOAuths`) sign in in the browser: the admin UI opens\n`GET /oauth/tenant?tenantId=<id>&origin=<origin>` in a window. The server sends the browser on to the identity\nprovider, which comes back to `/oauth/tenant/callback`. From there the browser goes to the sign-in page of this\nserver, `/auth/callback`, which hands the access token to the page at `origin` that opened the window.\n\nEvery answer is a redirect (303), also the refusals: those go to `/auth/callback?error=<message>`, which shows\nthe message.\n\nThe redirects name `/auth/callback` at the root of the host, not under the API's `/mgmt`; edumeet-docker's proxy\npasses it to the management server (see \"Sign-in and sign-out pages\")."
 		},
 		{
 			"name": "Sign-in through an identity provider: callback",
 			"description": "The identity provider's way back to this server; see \"Sign-in through an identity provider\". Not for other clients."
+		},
+		{
+			"name": "Sign-in and sign-out pages",
+			"description": "Plain pages that the browser opens during sign-in and sign-out, not services: they take no access token and\nanswer with HTML or a redirect.\n\nThe server's redirects name them at the root of the host (`/auth/…`), where edumeet-docker's proxy passes them to\nthe management server; like every path of the server they are also reachable under the API's `/mgmt`."
 		},
 		{
 			"name": "Tenants",
@@ -12947,6 +12951,122 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/auth/callback": {
+			"servers": [
+				{
+					"url": "https://{host}",
+					"description": "The root of the host, where the server's redirects send the browser: edumeet-docker passes these paths to the management server.",
+					"variables": {
+						"host": {
+							"default": "edumeet.example.com"
+						}
+					}
+				},
+				{
+					"url": "https://{host}/mgmt",
+					"description": "Also under the API's path, like every path of the server.",
+					"variables": {
+						"host": {
+							"default": "edumeet.example.com"
+						}
+					}
+				}
+			],
+			"get": {
+				"tags": [
+					"Sign-in and sign-out pages"
+				],
+				"operationId": "page:/auth/callback",
+				"summary": "Sign-in page: hand over the access token",
+				"description": "The page a sign-in through an identity provider ends on (see \"Sign-in through an identity provider\"). The\nbrowser opens it in the sign-in window; it is not for other clients. Every answer has `Cache-Control: no-store`.\n\n- With a valid `code`: the page posts the message `{ type: 'edumeet-login', data: <accessToken>, idToken: <ID\n  token, or ''> }` to the window that opened it, for the start's `origin` only, and closes. A code works once.\n- With `error`: the page shows the message as text, followed by \"!\".\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Without sign-in | Anyone may open it; what it does depends on the query. |\n| Super admin | The same as without sign-in; the token is not used. |\n| Tenant admin or owner | The same as without sign-in; the token is not used. |\n| Room owner | The same as without sign-in; the token is not used. |\n| Other user of the tenant | The same as without sign-in; the token is not used. |",
+				"security": [],
+				"parameters": [
+					{
+						"name": "code",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"description": "The one-time code from the redirect of `/oauth/tenant/callback`.",
+							"type": "string"
+						}
+					},
+					{
+						"name": "error",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"description": "A message to show instead, from a refused sign-in. When both are given, `error` wins.",
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "With a valid `code`: the page that posts the token and closes. With `error`: the page with the message.",
+						"content": {
+							"text/html": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Without `code`, or with a code that is unknown, used or expired: \"This sign in link has expired. Close this tab and sign in again.\"",
+						"content": {
+							"text/html": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/auth/logout-close": {
+			"servers": [
+				{
+					"url": "https://{host}",
+					"description": "The root of the host, where the server's redirects send the browser: edumeet-docker passes these paths to the management server.",
+					"variables": {
+						"host": {
+							"default": "edumeet.example.com"
+						}
+					}
+				},
+				{
+					"url": "https://{host}/mgmt",
+					"description": "Also under the API's path, like every path of the server.",
+					"variables": {
+						"host": {
+							"default": "edumeet.example.com"
+						}
+					}
+				}
+			],
+			"get": {
+				"tags": [
+					"Sign-in and sign-out pages"
+				],
+				"operationId": "page:/auth/logout-close",
+				"summary": "Sign-out page: close the window",
+				"description": "Where a sign-out ends. The page closes its window; when the browser does not allow that, it shows \"You are logged out. You can close this tab.\" after two seconds.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Without sign-in | Anyone may open it. |\n| Super admin | The same as without sign-in; the token is not used. |\n| Tenant admin or owner | The same as without sign-in; the token is not used. |\n| Room owner | The same as without sign-in; the token is not used. |\n| Other user of the tenant | The same as without sign-in; the token is not used. |",
+				"security": [],
+				"responses": {
+					"200": {
+						"description": "The page.",
+						"content": {
+							"text/html": {
+								"schema": {
+									"type": "string"
 								}
 							}
 						}
