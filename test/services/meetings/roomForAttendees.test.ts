@@ -1,6 +1,7 @@
 // A meeting carries its room. Those who manage the room get all of it, with owners and roles;
-// an attendee who does not gets only its id and name, as rooms and roomUserRoles give them
-// nothing.
+// an attendee who does not gets only its id, name and meetingsOnly, as rooms and roomUserRoles
+// give them nothing. The client builds the join link from the name, and adds the meeting token
+// when the room is meetings only.
 import assert from 'assert';
 import type { Params } from '@feathersjs/feathers';
 import { app } from '../../../src/app';
@@ -22,14 +23,15 @@ describe('meetings: the room of a meeting', () => {
 		user: { id: ids[who], tenantId, tenantAdmin: false, tenantOwner: false, roles: [], ...flags },
 		query: {}
 	}) as unknown as Params;
-	const roomOf = async (params: Params, query: Record<string, unknown>) => {
-		const result = await app.service('meetings').find({ ...params, query: { ...query, $limit: 50 } } as never) as unknown as { data: Array<{ id: unknown, room?: Record<string, unknown> }> };
+	const meetingOf = async (params: Params, query: Record<string, unknown>) => {
+		const result = await app.service('meetings').find({ ...params, query: { ...query, $limit: 50 } } as never) as unknown as { data: Array<{ id: unknown, meetingToken?: string, room?: Record<string, unknown> }> };
 		const meeting = result.data.find((row) => Number(row.id) === meetingId);
 
 		assert.ok(meeting, 'the meeting is listed');
 
-		return meeting.room as Record<string, unknown>;
+		return meeting;
 	};
+	const roomOf = async (params: Params, query: Record<string, unknown>) => (await meetingOf(params, query)).room as Record<string, unknown>;
 	const isFull = (room: Record<string, unknown>) => Array.isArray(room.owners) && Array.isArray(room.userRoles) && Array.isArray(room.groupRoles);
 
 	before(async () => {
@@ -37,7 +39,7 @@ describe('meetings: the room of a meeting', () => {
 		for (const who of [ 'owner', 'attendee', 'ownerElsewhere', 'admin' ]) {
 			ids[who] = Number((await app.service('users').create({ email: `${stamp}-${who}@example.edu`, password: 'Pw-for-meeting-room-1', tenantId } as never, internal)).id);
 		}
-		roomId = Number((await app.service('rooms').create({ name: `${stamp}-room`, tenantId } as never, internal)).id);
+		roomId = Number((await app.service('rooms').create({ name: `${stamp}-room`, tenantId, meetingsOnly: true } as never, internal)).id);
 		otherRoomId = Number((await app.service('rooms').create({ name: `${stamp}-other`, tenantId } as never, internal)).id);
 		await app.service('roomOwners').create({ roomId, userId: ids.owner } as never, internal);
 		await app.service('roomOwners').create({ roomId: otherRoomId, userId: ids.ownerElsewhere } as never, internal);
@@ -63,12 +65,16 @@ describe('meetings: the room of a meeting', () => {
 			.delete();
 	});
 
-	it('gives an attendee who does not manage the room only its id and name', async () => {
+	it('gives an attendee who does not manage the room only its id, name and meetingsOnly', async () => {
 		for (const who of [ 'attendee', 'ownerElsewhere' ]) {
-			const room = await roomOf(as(who), { upcomingForMe: true });
+			const meeting = await meetingOf(as(who), { upcomingForMe: true });
+			const room = meeting.room as Record<string, unknown>;
 
-			assert.deepStrictEqual(Object.keys(room).sort(), [ 'id', 'name' ], who);
+			assert.deepStrictEqual(Object.keys(room).sort(), [ 'id', 'meetingsOnly', 'name' ], who);
 			assert.strictEqual(room.name, `${stamp}-room`, who);
+			// What the client's join link needs for a meetings-only room.
+			assert.strictEqual(room.meetingsOnly, true, who);
+			assert.ok(meeting.meetingToken, who);
 		}
 	});
 

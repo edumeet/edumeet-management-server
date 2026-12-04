@@ -75,7 +75,8 @@ const roomsManagedBy = (context: HookContext): Promise<'all' | Set<string>> => {
 
 export const meetingResolver = resolve<Meeting, HookContext>({
 	// The full room (with its owners and roles) for those who manage it; an attendee gets what
-	// the client shows of it, as rooms and roomUserRoles give them nothing.
+	// the client uses of it, as rooms and roomUserRoles give them nothing: the name for the join
+	// link, and meetingsOnly, which decides whether the link carries the meeting token.
 	room: virtual(async (meeting, context) => {
 		if (!meeting.roomId) return undefined;
 
@@ -83,7 +84,9 @@ export const meetingResolver = resolve<Meeting, HookContext>({
 			const room = await context.app.service('rooms').get(meeting.roomId);
 			const managed = await roomsManagedBy(context);
 
-			return managed === 'all' || managed.has(String(meeting.roomId)) ? room : { id: room.id, name: room.name };
+			return managed === 'all' || managed.has(String(meeting.roomId))
+				? room
+				: { id: room.id, name: room.name, meetingsOnly: room.meetingsOnly };
 		} catch {
 			return undefined;
 		}
