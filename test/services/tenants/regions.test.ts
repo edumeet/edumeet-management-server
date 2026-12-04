@@ -7,6 +7,8 @@ import { app } from '../../../src/app';
 
 const internal = { provider: undefined, query: {} };
 const stamp = `regions-${Date.now()}`;
+// MySQL and MariaDB keep the JSON column as text: the test writes and reads it as the server does.
+const mysql = [ 'mysql', 'mysql2' ].includes(app.get('postgresql')?.client ?? '');
 
 describe('tenants: media node regions are for super admins', () => {
 	const tenants: number[] = [];
@@ -23,13 +25,19 @@ describe('tenants: media node regions are for super admins', () => {
 		const id = Number((await app.service('tenants').create({ name: `${stamp}-${tenants.length}`, description: 'before' }, internal)).id);
 
 		if (regions !== undefined) await app.get('postgresqlClient')('tenants').where({ id })
-			.update({ allowedMediaNodeRegions: regions });
+			.update({ allowedMediaNodeRegions: mysql && regions !== null ? JSON.stringify(regions) : regions });
 		tenants.push(id);
 
 		return id;
 	};
-	const stored = async (id: number) => app.get('postgresqlClient')('tenants').where({ id })
-		.first('allowedMediaNodeRegions', 'description');
+	const stored = async (id: number) => {
+		const row = await app.get('postgresqlClient')('tenants').where({ id })
+			.first('allowedMediaNodeRegions', 'description');
+
+		if (mysql && typeof row.allowedMediaNodeRegions === 'string') row.allowedMediaNodeRegions = JSON.parse(row.allowedMediaNodeRegions);
+
+		return row;
+	};
 	const status = async (call: Promise<unknown>) => call.then(() => 200, (error: { code?: number }) => error.code);
 
 	after(async () => {
