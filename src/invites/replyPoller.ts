@@ -1,5 +1,6 @@
 import { ImapFlow } from 'imapflow';
 import ical from 'node-ical';
+import { createHash } from 'crypto';
 import type { Application } from '../declarations';
 import type { TenantInviteConfig } from '../services/tenantInviteConfigs/tenantInviteConfigs.schema';
 import type { MeetingAttendee } from '../services/meetingAttendees/meetingAttendees.schema';
@@ -18,10 +19,11 @@ const UNCLAIMED_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const POLLER_BOOT_DELAY_MS = 5000;
 
-// Pollers are keyed by MAILBOX identity (host:port:user), NOT by tenant. Multiple tenants
-// commonly share one invite mailbox (e.g. invitation@edumeet.eu); running one poller per
-// tenant means N pollers race on the same inbox — whichever fetches first marks a reply
-// \Seen, so the others never see it and replies for some tenants get silently consumed.
+// Pollers are keyed by MAILBOX identity (host, port, TLS mode, user and password), NOT by
+// tenant. Multiple tenants commonly share one invite mailbox (e.g. invitation@edumeet.eu);
+// running one poller per tenant means N pollers race on the same inbox — whichever fetches
+// first marks a reply \Seen, so the others never see it and replies for some tenants get
+// silently consumed.
 // One poller per unique mailbox fixes that; reply→meeting resolution is global-by-uid, so a
 // single poller correctly updates partstat for every tenant sharing the mailbox.
 //
@@ -30,8 +32,28 @@ export const POLLER_BOOT_DELAY_MS = 5000;
 // decision in pollOnce: a deployment consumes only the replies it recognises.
 const pollers = new Map<string, { timer: NodeJS.Timeout, stopped: boolean }>();
 
-const mailboxKey = (cfg: TenantInviteConfig): string =>
-	`${cfg.imapHost}:${cfg.imapPort ?? 993}:${cfg.imapUser}`;
+// The password is part of the key: a config that names another tenant's mailbox without its
+// password polls on its own and fails alone, instead of logging in for the others or counting
+// as one of the mailbox's tenants.
+const mailboxKey = (cfg: TenantInviteConfig, encryptionKey: string | undefined): string => {
+	let passHash: string;
+
+	try {
+		if (!encryptionKey || !cfg.imapPass) throw new Error('no password');
+		passHash = createHash('sha256').update(decrypt(cfg.imapPass, encryptionKey))
+			.digest('hex');
+	} catch {
+		return `unreadable:${cfg.tenantId}`;
+	}
+
+	return [
+		cfg.imapHost,
+		cfg.imapPort ?? 993,
+		(cfg.imapSecure ?? true) ? 'tls' : 'plain',
+		cfg.imapUser,
+		passHash
+	].join(':');
+};
 
 const mailboxLabel = (cfg: TenantInviteConfig): string =>
 	`${cfg.imapUser}@${cfg.imapHost}`;
@@ -565,7 +587,7 @@ const stopPoller = (key: string): void => {
 };
 
 // Reconcile running pollers against the full set of tenant invite configs. Collapses
-// tenants that share a mailbox (host:port:user) into a single poller. Call this on boot
+// tenants that share a mailbox (see mailboxKey) into a single poller. Call this on boot
 // and on every tenantInviteConfig create/patch/remove. Simple + correct: tear everything
 // down and rebuild for the desired mailbox set — config changes are infrequent (admin
 // action), so the brief reconnect is irrelevant, and a full rebuild guarantees current
@@ -573,12 +595,12 @@ const stopPoller = (key: string): void => {
 // One representative config per unique mailbox: first enabled config with full IMAP creds
 // wins. Reading one shared mailbox needs one credential, unlike sending, where each tenant
 // must authenticate as itself.
-export const desiredMailboxes = (configs: TenantInviteConfig[]): Map<string, TenantInviteConfig> => {
+export const desiredMailboxes = (configs: TenantInviteConfig[], encryptionKey: string | undefined): Map<string, TenantInviteConfig> => {
 	const desired = new Map<string, TenantInviteConfig>();
 
 	for (const cfg of configs) {
 		if (!cfg.enabled || !cfg.imapHost || !cfg.imapUser || !cfg.imapPass) continue;
-		const key = mailboxKey(cfg);
+		const key = mailboxKey(cfg, encryptionKey);
 
 		if (!desired.has(key)) desired.set(key, cfg);
 	}
@@ -588,12 +610,12 @@ export const desiredMailboxes = (configs: TenantInviteConfig[]): Map<string, Ten
 
 // The tenants that have a mailbox configured and enabled, by mailbox. Replies read from a
 // mailbox are applied to the meetings of these tenants only.
-export const mailboxTenants = (configs: TenantInviteConfig[]): Map<string, number[]> => {
+export const mailboxTenants = (configs: TenantInviteConfig[], encryptionKey: string | undefined): Map<string, number[]> => {
 	const tenants = new Map<string, number[]>();
 
 	for (const cfg of configs) {
 		if (!cfg.enabled || !cfg.imapHost || !cfg.imapUser || !cfg.imapPass) continue;
-		const key = mailboxKey(cfg);
+		const key = mailboxKey(cfg, encryptionKey);
 
 		tenants.set(key, [ ...(tenants.get(key) ?? []), Number(cfg.tenantId) ]);
 	}
@@ -604,9 +626,10 @@ export const mailboxTenants = (configs: TenantInviteConfig[]): Map<string, numbe
 export const reconcilePollers = (app: Application, configs: TenantInviteConfig[]): void => {
 	stopAllPollers();
 
-	const tenants = mailboxTenants(configs);
+	const encryptionKey = app.get('invites')?.encryptionKey;
+	const tenants = mailboxTenants(configs, encryptionKey);
 
-	for (const [ key, cfg ] of desiredMailboxes(configs)) {
+	for (const [ key, cfg ] of desiredMailboxes(configs, encryptionKey)) {
 		startPoller(app, key, cfg, tenants.get(key) ?? []);
 	}
 };

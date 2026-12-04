@@ -501,9 +501,11 @@ describe('poll cycle', () => {
 
 	describe('mailbox deduplication', () => {
 		const mailbox = (over: Partial<TenantInviteConfig>) => cfg(over);
+		const desiredMailboxesOf = (configs: TenantInviteConfig[]) => desiredMailboxes(configs, KEY);
+		const mailboxTenantsOf = (configs: TenantInviteConfig[]) => mailboxTenants(configs, KEY);
 
 		it('collapses tenants sharing one mailbox into a single poller', () => {
-			const desired = desiredMailboxes([
+			const desired = desiredMailboxesOf([
 				mailbox({ id: 1, tenantId: 1 }),
 				mailbox({ id: 2, tenantId: 2 }),
 				mailbox({ id: 3, tenantId: 3 })
@@ -536,7 +538,7 @@ describe('poll cycle', () => {
 		});
 
 		it('knows the tenants of each mailbox: those with an enabled, complete configuration for it', () => {
-			const tenants = mailboxTenants([
+			const tenants = mailboxTenantsOf([
 				mailbox({ id: 1, tenantId: 1 }),
 				mailbox({ id: 2, tenantId: 2 }),
 				mailbox({ id: 3, tenantId: 3, enabled: false }),
@@ -548,7 +550,7 @@ describe('poll cycle', () => {
 		});
 
 		it('keeps the first enabled config as the representative', () => {
-			const desired = desiredMailboxes([
+			const desired = desiredMailboxesOf([
 				mailbox({ id: 1, tenantId: 7 }),
 				mailbox({ id: 2, tenantId: 8 })
 			]);
@@ -557,7 +559,7 @@ describe('poll cycle', () => {
 		});
 
 		it('separates different hosts, ports and users', () => {
-			const desired = desiredMailboxes([
+			const desired = desiredMailboxesOf([
 				mailbox({ id: 1 }),
 				mailbox({ id: 2, imapHost: 'other.example.com' }),
 				mailbox({ id: 3, imapPort: 143 }),
@@ -568,7 +570,7 @@ describe('poll cycle', () => {
 		});
 
 		it('treats an unset port as 993, so it shares with an explicit 993', () => {
-			const desired = desiredMailboxes([
+			const desired = desiredMailboxesOf([
 				mailbox({ id: 1, imapPort: 993 }),
 				mailbox({ id: 2, imapPort: undefined })
 			]);
@@ -577,7 +579,7 @@ describe('poll cycle', () => {
 		});
 
 		it('skips disabled configs and incomplete credentials', () => {
-			const desired = desiredMailboxes([
+			const desired = desiredMailboxesOf([
 				mailbox({ id: 1, enabled: false }),
 				mailbox({ id: 2, imapHost: undefined, imapUser: 'a@b.c' }),
 				mailbox({ id: 3, imapHost: 'h1.example.com', imapUser: undefined }),
@@ -587,8 +589,41 @@ describe('poll cycle', () => {
 			assert.strictEqual(desired.size, 0);
 		});
 
+		it('gives a config that names the mailbox with another password a poller of its own, outside the mailbox\'s tenants', () => {
+			const configs = [
+				mailbox({ id: 1, tenantId: 3, imapPass: encrypt('guessed', KEY) }),
+				mailbox({ id: 2, tenantId: 1 }),
+				mailbox({ id: 3, tenantId: 2 })
+			];
+			const desired = desiredMailboxesOf(configs);
+			const tenants = mailboxTenantsOf(configs);
+
+			assert.deepStrictEqual([ ...desired.values() ].map((c) => c.tenantId), [ 3, 1 ]);
+			assert.deepStrictEqual([ ...tenants.values() ], [ [ 3 ], [ 1, 2 ] ]);
+		});
+
+		it('separates the TLS modes, with an unset mode as TLS', () => {
+			const desired = desiredMailboxesOf([
+				mailbox({ id: 1, imapSecure: true }),
+				mailbox({ id: 2, imapSecure: undefined }),
+				mailbox({ id: 3, imapSecure: false })
+			]);
+
+			assert.strictEqual(desired.size, 2);
+		});
+
+		it('gives a config whose password cannot be read a poller of its own', () => {
+			const configs = [
+				mailbox({ id: 1, tenantId: 1 }),
+				mailbox({ id: 2, tenantId: 2, imapPass: 'not-a-ciphertext' })
+			];
+
+			assert.deepStrictEqual([ ...mailboxTenantsOf(configs).values() ], [ [ 1 ], [ 2 ] ]);
+			assert.deepStrictEqual([ ...mailboxTenants(configs, undefined).values() ], [ [ 1 ], [ 2 ] ]);
+		});
+
 		it('falls through to the next tenant when the first is disabled', () => {
-			const desired = desiredMailboxes([
+			const desired = desiredMailboxesOf([
 				mailbox({ id: 1, tenantId: 1, enabled: false }),
 				mailbox({ id: 2, tenantId: 2 })
 			]);

@@ -28,6 +28,10 @@ connects with them:
 - The `inviteTests` answer says what failed in fixed words (refused, no TLS, sign-in refused,
   timeout, ...) and does not pass on what the mail server answered; the server log has that.
 - Tenants share an SMTP send queue only when they share the mailbox, password included.
+- Tenants share an IMAP reply poller only when they share the mailbox, TLS mode and password
+  included. A reply read from it is applied only to the meetings of those tenants, so a tenant
+  whose IMAP password differs from the others' gets its own poller, and its replies are read
+  only once its password is right.
 
 ### Relevant API surface
 
