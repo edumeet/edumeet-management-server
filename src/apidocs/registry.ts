@@ -2,7 +2,7 @@
 // test/apidocs.test.ts lists the registered services that are not documented yet.
 import type { TObject } from '@feathersjs/typebox';
 
-import type { ServiceDoc } from './types';
+import type { RouteGroup, ServiceDoc } from './types';
 import { roomDocs } from '../services/rooms/rooms.docs';
 import { tenantOAuthDocs } from '../services/tenantOAuths/tenantOAuths.docs';
 import { tenantDocs } from '../services/tenants/tenants.docs';
@@ -29,6 +29,7 @@ import { ruleDocs } from '../services/rules/rules.docs';
 import { botVerifyDocs } from '../services/botVerify/botVerify.docs';
 import { authenticationDocs, tokenRefreshDocs } from '../auth/authentication.docs';
 import { oauthDocs, oauthCallbackDocs } from '../auth/oauth.docs';
+import { pageRoutes } from '../auth/pages.docs';
 
 export const documentedServices: ServiceDoc[] = [
 	authenticationDocs,
@@ -60,6 +61,9 @@ export const documentedServices: ServiceDoc[] = [
 	ruleDocs,
 	botVerifyDocs
 ];
+
+// The plain pages (Koa routes, not services) in the API reference.
+export const documentedRoutes: RouteGroup[] = [ pageRoutes ];
 
 // Schemas the documented ones refer to with Type.Ref, until their own services are documented.
 export const referencedSchemas: TObject[] = [];
