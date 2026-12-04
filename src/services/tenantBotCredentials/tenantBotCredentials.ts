@@ -55,6 +55,14 @@ export const serializeJobTypes = async (context: HookContext): Promise<HookConte
 	return context;
 };
 
+const originOf = (value: unknown): string | undefined => {
+	try {
+		return new URL(String(value)).origin;
+	} catch {
+		return undefined;
+	}
+};
+
 // A set of job types, an api url and an api key make a row a provider; a row with none of
 // them stays a plain bot key. Anything in between would be a provider that cannot
 // be called, so it is refused. The key is write only: an empty one on a patch keeps
@@ -103,6 +111,10 @@ export const validProvider = async (context: HookContext): Promise<HookContext> 
 	if (jobTypes.length === 0) throw new BadRequest('Unknown bot job type');
 	if ('jobTypes' in data) data.jobTypes = jobTypes;
 
+	// Tested on the text: URL reads a bare ? or # at the end as an empty query or fragment, and
+	// the room server's path after it would then be dropped.
+	if (/[?#]/.test(String(apiUrl))) throw new BadRequest('The API URL must not carry a query, a fragment or a login');
+
 	let parsed: URL;
 
 	try {
@@ -121,6 +133,11 @@ export const validProvider = async (context: HookContext): Promise<HookContext> 
 
 	if (!blank(data.apiSecret) && !/^[!-~]+$/.test(String(data.apiSecret)))
 		throw new BadRequest('The API key may only contain printable characters without spaces');
+
+	// The key is write only, so it must not go to an address other than the one it was entered
+	// for: whoever moves the provider elsewhere enters the key again.
+	if (blank(data.apiSecret) && !blank(existing.apiSecret) && originOf(existing.apiUrl) !== parsed.origin)
+		throw new BadRequest('Enter the API key again: it is only sent to the address it was entered for');
 
 	data.apiUrl = parsed.toString().replace(/\/$/, '');
 
