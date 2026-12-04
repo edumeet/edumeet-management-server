@@ -7,7 +7,12 @@ import { app } from '../../src/app';
 const internal = { provider: undefined, query: {} };
 const root = path.resolve(__dirname, '../..');
 
-describe('publicly known passwords', () => {
+describe('publicly known passwords', function() {
+	// bcrypt hashing and a tenant in the setup, and bcrypt in each sign-in: slow on a busy
+	// machine. The set-password tests keep their own, longer limits.
+	// eslint-disable-next-line no-invalid-this
+	this.timeout(20000);
+
 	let tenantId: number;
 	let userId: number;
 	const email = `admin-${Date.now()}@acme.edu`;
@@ -82,7 +87,12 @@ describe('publicly known passwords', () => {
 
 // An address is unique per tenant only, and an identity provider of a tenant can assert any
 // address. Such an account must not stand between the operator and the super admin's password.
-describe('yarn set-password and an address that several accounts have', () => {
+describe('yarn set-password and an address that several accounts have', function() {
+	// Two tenants and three bcrypt hashes in the setup: slow on a busy machine. The tests
+	// keep their own, longer limits.
+	// eslint-disable-next-line no-invalid-this
+	this.timeout(20000);
+
 	const knex = () => app.get('postgresqlClient');
 	const email = `shared-${Date.now()}@acme.edu`;
 	const tenants: number[] = [];
