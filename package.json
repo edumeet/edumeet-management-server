@@ -44,7 +44,8 @@
 		"migrate": "knex migrate:latest",
 		"migrate:make": "knex migrate:make",
 		"set-password": "node dist/src/scripts/setPassword.js",
-		"docs:api": "ts-node src/scripts/apidocs.ts"
+		"docs:api": "ts-node src/scripts/apidocs.ts",
+		"db:mysql-to-postgres": "ts-node src/scripts/mysqlToPostgres.ts"
 	},
 	"dependencies": {
 		"@date-fns/tz": "^1.5.0",
