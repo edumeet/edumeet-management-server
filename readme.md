@@ -7,6 +7,7 @@ implementation details.
 ## Documentation
 
 - [Getting started](docs/management-server-guide.md#getting-started)
+- [Database](docs/management-server-guide.md#database): PostgreSQL; MySQL and MariaDB are deprecated
 - [Testing and test database setup](docs/management-server-guide.md#testing)
 - [Calendar invites](docs/calendar-invites.md)
 - [Tenant rules](docs/tenant-rules.md)
