@@ -24,6 +24,20 @@ configuration unchanged, or the copied secrets cannot be read.
 The copy reads each table into memory at once, which is fine for the size of a management
 database (users, rooms, meetings).
 
+## Before you start
+
+The copy reads from MySQL or MariaDB and writes to PostgreSQL at the same time. While it
+runs:
+
+- **Both databases are running.** Stop only the management server, not MySQL or MariaDB.
+- **Both are reachable from where the copy runs**, under the addresses as seen from there:
+  MySQL or MariaDB through the `postgresql` section of the configuration, as the
+  management server reaches it, and PostgreSQL through the URL you enter. Inside a container,
+  `localhost` and `127.0.0.1` are the container itself, not the host.
+- **The copy runs with the management server's code, in the version the database is on**:
+  the server's directory (after `yarn install --immutable`), or the image of the running
+  management server, which has everything it needs.
+
 ## Steps
 
 1. Make a backup of the MySQL or MariaDB database, for example with `mysqldump` or
@@ -34,10 +48,19 @@ database (users, rooms, meetings).
    docker run --name edumeet-db -p 127.0.0.1:5432:5432 \
      -e POSTGRES_PASSWORD=<password> -e POSTGRES_DB=edumeet -d postgres:18-alpine
    ```
+   This publishes PostgreSQL on the host only, which suits a copy run from the server's
+   directory on that host. For a copy in a container (step 4), run PostgreSQL in the same
+   Docker network as the management server instead, for example as a service of the same
+   compose project, so the copy reaches it by its service name.
    The user the management server connects as has to own the database: from PostgreSQL 15
    on, other users may not create tables in it.
-3. Stop the management server, so nothing changes during the copy. Choose a quiet time:
-   until step 6 nobody can sign in, and the room servers cannot load managed rooms.
+3. Stop the management server, so nothing changes during the copy; MySQL or MariaDB and
+   PostgreSQL keep running. With docker compose:
+   ```
+   docker compose stop edumeet-management-server
+   ```
+   Choose a quiet time: until step 6 nobody can sign in, and the room servers cannot load
+   managed rooms.
 4. Run the copy with the management server's configuration unchanged, from the server's
    directory:
    ```
@@ -50,18 +73,21 @@ database (users, rooms, meetings).
    ```
    Enter the URL of the new database when asked, for example
    `postgres://postgres:<password>@<host>:5432/edumeet`. It is not shown while you type.
+   `<host>` is PostgreSQL as seen from where the copy runs: `localhost` from the server's
+   directory on the database host, the service name (for example `edumeet-db`) in a container.
    Write special characters of the password percent-encoded, for example `@` as `%40` and
    `/` as `%2F`.
    The copy prints each table with its number of rows and ends with `Done`.
-5. Point the configuration at PostgreSQL:
+5. Point the configuration at PostgreSQL, with the address as the management server reaches
+   it (the same as in step 4 when the copy ran where the server runs):
    ```json
    "postgresql": {
    	"client": "pg",
    	"connection": "postgres://postgres:<password>@<host>:5432/edumeet"
    }
    ```
-6. Start the management server. The deprecation warning is gone. Sign in to the admin
-   pages and open a room to check.
+6. Start the management server (with docker compose: `docker compose up -d edumeet-management-server`).
+   The deprecation warning is gone. Sign in to the admin pages and open a room to check.
 
 Keep the backup of MySQL or MariaDB until you are sure everything works.
 

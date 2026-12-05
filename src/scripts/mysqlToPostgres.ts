@@ -17,6 +17,7 @@ const MIGRATION_TABLES = [ 'knex_migrations', 'knex_migrations_lock' ];
 const JSON_TYPES = [ 'json', 'jsonb', 'ARRAY' ];
 const BATCH = 500;
 
+// eslint-disable-next-line no-unused-vars
 type Log = (line: string) => void;
 
 /** A value read from MySQL or MariaDB, as the PostgreSQL column of the given data type takes it. */
