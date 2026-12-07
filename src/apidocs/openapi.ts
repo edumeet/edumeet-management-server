@@ -2,7 +2,7 @@
 // their <service>.docs.ts files. Run `npm run docs:api` to write docs/api/; see docs/api/README.md.
 import type { TObject, TSchema } from '@feathersjs/typebox';
 
-import { callerTitles, type BodyVariant, type Caller, type MethodDoc, type ServiceDoc, type ServiceMethod } from './types';
+import { callerTitles, type BodyVariant, type Caller, type MethodDoc, type RouteDoc, type RouteGroup, type ServiceDoc, type ServiceMethod } from './types';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Json = any;
@@ -13,6 +13,9 @@ export interface BuildOptions {
 	intro: string;
 	version: string;
 	services: ServiceDoc[];
+
+	/** Pages outside the API's /mgmt prefix (sign-in and sign-out). */
+	routes?: RouteGroup[];
 
 	/** Schemas that are only referenced (Type.Ref) from the documented ones. */
 	referenced: TObject[];
@@ -310,6 +313,45 @@ const operations = (doc: ServiceDoc, method: ServiceMethod, docs: MethodDoc): { 
 	}
 };
 
+// The server serves the pages at its root. Behind edumeet-docker's proxy that is both the root of
+// the host, where the server's redirects send the browser, and the API's /mgmt.
+const hostRoot = [ {
+	url: 'https://{host}',
+	description: 'The root of the host, where the server\'s redirects send the browser: edumeet-docker passes these paths to the management server.',
+	variables: { host: { default: 'edumeet.example.com' } }
+}, {
+	url: 'https://{host}/mgmt',
+	description: 'Also under the API\'s path, like every path of the server.',
+	variables: { host: { default: 'edumeet.example.com' } }
+} ];
+
+/** One page: a GET the browser opens, answered with HTML or a redirect. */
+const routeOperation = (group: RouteGroup, route: RouteDoc): Json => {
+	const access: MethodDoc = {
+		summary: route.summary,
+		anonymous: route.anonymous,
+		access: Object.fromEntries(callers.map((caller) => [ caller, 'The same as without sign-in; the token is not used.' ])) as MethodDoc['access']
+	};
+	const query = route.query ? plain(route.query) : undefined;
+	const required = (query?.required ?? []) as string[];
+	const parameters = Object.entries((query?.properties ?? {}) as Record<string, Json>)
+		.map(([ name, schema ]) => ({ name, in: 'query', required: required.includes(name), schema }));
+
+	return {
+		tags: [ group.title ],
+		operationId: `page:${route.path}`,
+		summary: route.summary,
+		description: describe({ ...access, description: route.description }),
+		security: [],
+		...(parameters.length ? { parameters } : {}),
+		responses: Object.fromEntries(route.responses.map((answer) => [ String(answer.status), {
+			description: answer.description,
+			...(answer.type ? { content: { [answer.type]: { schema: { type: 'string' } } } } : {}),
+			...(answer.location ? { headers: { Location: { description: answer.location, schema: { type: 'string' } } } } : {})
+		} ]))
+	};
+};
+
 /** Problems that make a service's documentation incomplete; the build fails on any. */
 export const docProblems = (doc: ServiceDoc): string[] => {
 	const problems: string[] = [];
@@ -339,7 +381,21 @@ export const docProblems = (doc: ServiceDoc): string[] => {
 	return problems;
 };
 
-export const buildOpenApi = async ({ intro, version, services, referenced }: BuildOptions): Promise<Json> => {
+/** The services' tags, with each group of routes after the tag it names. */
+const withRouteTags = (tags: Array<{ name: string, description: string }>, routes: RouteGroup[]) => {
+	const out = [ ...tags ];
+
+	for (const group of routes) {
+		const at = out.findIndex((tag) => tag.name === group.after);
+
+		if (at < 0) throw new Error(`Routes "${group.title}": no tag "${group.after}" to place them after`);
+		out.splice(at + 1, 0, { name: group.title, description: group.description });
+	}
+
+	return out;
+};
+
+export const buildOpenApi = async ({ intro, version, services, referenced, routes = [] }: BuildOptions): Promise<Json> => {
 	const problems = services.flatMap(docProblems);
 
 	nestedCopies.length = 0;
@@ -372,6 +428,13 @@ export const buildOpenApi = async ({ intro, version, services, referenced }: Bui
 	}
 	referenced.forEach(add);
 
+	for (const group of routes) {
+		for (const route of group.routes) {
+			if (route.path in paths) throw new Error(`${route.path} is documented twice`);
+			paths[route.path] = { servers: hostRoot, get: routeOperation(group, route) };
+		}
+	}
+
 	const missing = [ ...refsIn(schemas) ].filter((id) => !schemas[id]);
 
 	if (missing.length) throw new Error(`Referenced schemas missing from apidocs/registry.ts: ${missing.join(', ')}`);
@@ -392,7 +455,7 @@ export const buildOpenApi = async ({ intro, version, services, referenced }: Bui
 			variables: { host: { default: 'edumeet.example.com' } }
 		} ],
 		security: [ { bearerAuth: [] } ],
-		tags: services.map((doc) => ({ name: doc.title, description: doc.description })),
+		tags: withRouteTags(services.map((doc) => ({ name: doc.title, description: doc.description })), routes),
 		paths,
 		components: {
 			securitySchemes: {

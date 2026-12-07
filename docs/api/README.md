@@ -15,7 +15,8 @@ Both are generated. Do not edit them; run `npm run docs:api` and commit the resu
 | Fields and their descriptions | the TypeBox schemas in `<service>.schema.ts` (`{ description: '…' }`) |
 | Fields never sent to clients | found by running the service's external resolver |
 | Summaries, access rules, errors | `<service>.docs.ts` |
-| Which services are included | [src/apidocs/registry.ts](../../src/apidocs/registry.ts) |
+| Plain pages outside the services (`/auth/…`) | [src/auth/pages.docs.ts](../../src/auth/pages.docs.ts) |
+| Which services and pages are included | [src/apidocs/registry.ts](../../src/apidocs/registry.ts) |
 
 ## Documenting a service
 
