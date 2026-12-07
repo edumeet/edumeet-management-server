@@ -45,6 +45,15 @@ ignoreUntil = 2027-02-18
 reason = "glob fix needs major 14, not yet accepted by mocha or node-gyp's cacache; only reached via test/install tooling, not in the production dependency tree."
 
 [[IgnoredVulns]]
+id = "GHSA-c6wh-w8c3-cv3g"
+# glob silently drops an absolute `ignore` pattern when the root or cwd path
+# contains braces. Fixed only in glob 14.0.6. glob 13.0.7 is reached only via
+# mocha and node-gyp > make-fetch-happen > cacache, which run over our own test
+# tree and the npm cache; neither path comes from a client.
+ignoreUntil = 2027-03-07
+reason = "glob fix needs major 14 (14.0.6), not yet accepted by mocha or node-gyp's cacache; only reached via test/install tooling, not in the production dependency tree."
+
+[[IgnoredVulns]]
 id = "GHSA-c859-jr93-m5j4"
 # minimatch.escape() output matches more or less than the literal input. Fixed
 # only in minimatch 11.0.8. Same users as GHSA-g3hv above.
@@ -87,6 +96,11 @@ reason = "tar fix needs major 8, not yet accepted by node-gyp; only reached via 
 [[IgnoredVulns]]
 id = "GHSA-7c32-79xj-j3jp"
 ignoreUntil = 2027-03-02
+reason = "tar fix needs major 8, not yet accepted by node-gyp; only reached via the macOS-only fsevents at install time, not installed on Linux or in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-9239-v992-p74f"
+ignoreUntil = 2027-03-07
 reason = "tar fix needs major 8, not yet accepted by node-gyp; only reached via the macOS-only fsevents at install time, not installed on Linux or in the image."
 
 [[IgnoredVulns]]
