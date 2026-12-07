@@ -74,6 +74,11 @@ ignoreUntil = 2027-03-02
 reason = "tar fix needs major 8, not yet accepted by node-gyp; only reached via the macOS-only fsevents at install time, not installed on Linux or in the image."
 
 [[IgnoredVulns]]
+id = "GHSA-343g-5v7x-x325"
+ignoreUntil = 2027-03-07
+reason = "tar fix needs major 8, not yet accepted by node-gyp; only reached via the macOS-only fsevents at install time, not installed on Linux or in the image."
+
+[[IgnoredVulns]]
 id = "GHSA-3wwj-8j6r-q339"
 ignoreUntil = 2027-03-02
 reason = "tar fix needs major 8, not yet accepted by node-gyp; only reached via the macOS-only fsevents at install time, not installed on Linux or in the image."
@@ -81,6 +86,11 @@ reason = "tar fix needs major 8, not yet accepted by node-gyp; only reached via 
 [[IgnoredVulns]]
 id = "GHSA-4pf9-5fpx-xmr6"
 ignoreUntil = 2027-03-02
+reason = "tar fix needs major 8, not yet accepted by node-gyp; only reached via the macOS-only fsevents at install time, not installed on Linux or in the image."
+
+[[IgnoredVulns]]
+id = "GHSA-5qxq-cgm8-6j7r"
+ignoreUntil = 2027-03-07
 reason = "tar fix needs major 8, not yet accepted by node-gyp; only reached via the macOS-only fsevents at install time, not installed on Linux or in the image."
 
 [[IgnoredVulns]]
