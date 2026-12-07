@@ -13,6 +13,15 @@ Start PostgreSQL for local development:
 docker run --name edumeet-db -p 127.0.0.1:5432:5432 \
   -e POSTGRES_PASSWORD=edumeet -e POSTGRES_DB=edumeet -d postgres:18-alpine
 ```
+
+### Database
+
+PostgreSQL is the supported database. MySQL and MariaDB (`client` set to `mysql`
+or `mysql2` in the `postgresql` section of the configuration) still work, but they
+are deprecated: we plan to drop them in the releases from the beginning of 2027.
+An installation on MySQL or MariaDB should plan a move to PostgreSQL. If that is a
+problem for you, tell us in an issue.
+
 Install your dependencies (this project uses Yarn 4 via Corepack)
 ```
 corepack enable

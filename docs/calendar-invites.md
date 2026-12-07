@@ -10,6 +10,29 @@ for deploy/config: the required `invites.encryptionKey`, the optional
 room; past single meetings do not count. A recurring meeting counts until it is deleted, also
 after its series has ended, so deleting old series makes room.
 
+### Mail servers
+
+A tenant admin enters the SMTP and IMAP servers, so the management server limits where it
+connects with them:
+
+- A server on the management server's own networks (loopback, private, link-local and
+  similar addresses, also behind a name that resolves to one) is refused when the settings are
+  saved, and again for the address actually connected to by the test, the sender and the reply
+  poller. Settings saved before this check are covered by the second part. An operator allows
+  such a server, for example a relay in the same compose project, by listing its name or
+  address in `invites.privateHosts` (default `[]`).
+- The SMTP and IMAP passwords are only sent over TLS: either TLS from the start (`secure`) or
+  STARTTLS, which is then required. A server in `invites.privateHosts` may also run without TLS.
+- The passwords are write only and stay with the server they were entered for. A change of
+  server, port or TLS mode is refused unless the password is entered again in the same save.
+- The `inviteTests` answer says what failed in fixed words (refused, no TLS, sign-in refused,
+  timeout, ...) and does not pass on what the mail server answered; the server log has that.
+- Tenants share an SMTP send queue only when they share the mailbox, password included.
+- Tenants share an IMAP reply poller only when they share the mailbox, TLS mode and password
+  included. A reply read from it is applied only to the meetings of those tenants, so a tenant
+  whose IMAP password differs from the others' gets its own poller, and its replies are read
+  only once its password is right.
+
 ### Relevant API surface
 
 | Service path | Purpose |

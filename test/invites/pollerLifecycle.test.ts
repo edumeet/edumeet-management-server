@@ -56,9 +56,10 @@ const cfg = (over: Partial<TenantInviteConfig> = {}): TenantInviteConfig => ({
 	...over
 } as unknown as TenantInviteConfig);
 
-// startPoller reads the config once to pick the interval, so call 1 is that read and call 2
-// is the first cycle. Throwing on call 2 rejects a cycle from outside pollOnce's own try,
-// which is the case that used to end the poller for good.
+// reconcilePollers reads the config once for the mailbox keys and startPoller once to pick
+// the interval, so calls 1 and 2 are those reads and call 3 is the first cycle. Throwing on
+// call 3 rejects a cycle from outside pollOnce's own try, which is the case that used to end
+// the poller for good.
 const app = (opts: { intervalMs?: number, throwOnGetCall?: number } = {}): Application => {
 	let calls = 0;
 
@@ -103,7 +104,7 @@ describe('poller lifecycle', () => {
 	}).timeout(10000);
 
 	it('survives a cycle that rejects outright', async () => {
-		reconcilePollers(app({ intervalMs: REPEATING_MS, throwOnGetCall: 2 }), [ cfg() ]);
+		reconcilePollers(app({ intervalMs: REPEATING_MS, throwOnGetCall: 3 }), [ cfg() ]);
 		await afterBoot(REPEATING_MS * 6);
 
 		assert.ok(connects >= 1, 'a rejected cycle must not end the poller, no later poll happened');
@@ -138,6 +139,17 @@ describe('poller lifecycle', () => {
 		reconcilePollers(app(), [
 			cfg({ id: 1, imapUser: 'one@example.com' }),
 			cfg({ id: 2, imapUser: 'two@example.com' })
+		]);
+		await afterBoot();
+
+		assert.strictEqual(connects, 2);
+	}).timeout(10000);
+
+	it('runs a poller of its own for a config with another password for the same mailbox', async () => {
+		reconcilePollers(app(), [
+			cfg({ id: 1, tenantId: 1 }),
+			cfg({ id: 2, tenantId: 2, imapPass: encrypt('guessed', KEY) }),
+			cfg({ id: 3, tenantId: 3 })
 		]);
 		await afterBoot();
 

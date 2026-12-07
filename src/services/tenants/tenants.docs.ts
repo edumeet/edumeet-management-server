@@ -70,17 +70,22 @@ export const tenantDocs: ServiceDoc = {
 		},
 		patch: {
 			summary: 'Change a tenant',
-			description: 'Changes the fields that are sent.',
+			description: [
+				'Changes the fields that are sent.',
+				'',
+				'Only a super admin changes `allowedMediaNodeRegions`. A tenant admin may send it unchanged (the admin UI sends',
+				'it with every save); the order does not matter, and empty is the same as not set.'
+			].join('\n'),
 			access: {
 				superAdmin: 'Any field of any tenant.',
-				tenantAdmin: 'Any field of their own tenant.',
+				tenantAdmin: 'Their own tenant, any field but `allowedMediaNodeRegions`.',
 				roomOwner: 'None.',
 				user: 'None.'
 			},
 			errors: [
 				{ status: 400, when: 'The body does not match the schema.' },
 				notAuthenticated,
-				{ status: 403, when: 'The caller is not a tenant admin or owner ("Not a tenant admin"), or names another tenant ("You can only modify your own tenant.").' },
+				{ status: 403, when: 'The caller is not a tenant admin or owner ("Not a tenant admin"), names another tenant ("You can only modify your own tenant."), or is no super admin and changes `allowedMediaNodeRegions` ("Only a super admin can change the media node regions."). Nothing is changed then.' },
 				{ status: 404, when: 'No such tenant.' }
 			]
 		},

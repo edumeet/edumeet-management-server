@@ -7,6 +7,7 @@ import type { TenantInviteConfig } from '../services/tenantInviteConfigs/tenantI
 import { decrypt } from './crypto';
 import { buildRequestIcs, buildCancelIcs } from './icsBuilder';
 import { getTemplate } from './templates';
+import { smtpConnection } from './mailEgress';
 
 import { logger } from '../logger';
 
@@ -35,6 +36,20 @@ const senderKey = (cfg: TenantInviteConfig, pass: string): string => [
 		.digest('hex')
 ].join(':');
 
+/**
+ * The key of the transporter a config sends through. Configs share a send queue exactly when
+ * they share a transporter, so a config that only copies another tenant's host, port and
+ * user gets a queue of its own.
+ */
+export const mailboxKey = (app: Application, cfg: TenantInviteConfig): string => {
+	try {
+		return senderKey(cfg, decryptedPass(app, cfg.smtpPass));
+	} catch {
+		// Cannot be read: the send fails anyway, alone.
+		return `unreadable:${cfg.tenantId}`;
+	}
+};
+
 const getTransporter = (app: Application, tenantConfig: TenantInviteConfig): Transporter => {
 	const pass = decryptedPass(app, tenantConfig.smtpPass);
 	const key = senderKey(tenantConfig, pass);
@@ -57,6 +72,7 @@ const getTransporter = (app: Application, tenantConfig: TenantInviteConfig): Tra
 		host: tenantConfig.smtpHost,
 		port: tenantConfig.smtpPort,
 		secure: tenantConfig.smtpSecure,
+		...smtpConnection(app, tenantConfig.smtpHost, Boolean(tenantConfig.smtpSecure)),
 		auth: {
 			user: tenantConfig.smtpUser,
 			pass

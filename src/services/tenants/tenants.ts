@@ -39,6 +39,40 @@ const ownTenantOnly = async (context: HookContext): Promise<HookContext> => {
 	return context;
 };
 
+// The media node regions are the operator's: they keep a tenant's media in the regions and on
+// the partner nodes meant for it, so only a super admin changes them. The admin UI sends the
+// field with every save, so a tenant admin's save that leaves them as they are passes; empty
+// and unset are the same (the room server's own setting).
+const regionSet = (value: unknown): string[] => {
+	let list = value;
+
+	if (typeof list === 'string') {
+		try {
+			list = JSON.parse(list);
+		} catch {
+			list = [ list ];
+		}
+	}
+
+	return Array.isArray(list) ? [ ...new Set(list.map(String)) ].sort() : [];
+};
+
+export const regionsUnchanged = async (context: HookContext): Promise<HookContext> => {
+	const sent = (context.data as { allowedMediaNodeRegions?: unknown } | undefined)?.allowedMediaNodeRegions;
+
+	if (sent === undefined) return context;
+
+	const refuse = new Forbidden('Only a super admin can change the media node regions.');
+
+	if (context.id === undefined || context.id === null) throw refuse;
+
+	const stored = await context.app.service('tenants').get(context.id) as { allowedMediaNodeRegions?: unknown };
+
+	if (JSON.stringify(regionSet(stored.allowedMediaNodeRegions)) !== JSON.stringify(regionSet(sent))) throw refuse;
+
+	return context;
+};
+
 // A configure function that registers the service and its hooks via `app.configure`
 export const tenant = (app: Application) => {
 	// Register our service on the Feathers application
@@ -73,6 +107,7 @@ export const tenant = (app: Application) => {
 				iff(notSuperAdmin(), isTenantAdmin),
 				iff(notSuperAdmin(), ownTenantOnly),
 				schemaHooks.validateData(tenantPatchValidator),
+				iff(notSuperAdmin(), regionsUnchanged),
 				schemaHooks.resolveData(tenantPatchResolver)
 			],
 			remove: [ checkPermissions({ roles: [ 'super-admin', 'edumeet-server' ] }) ]

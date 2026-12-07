@@ -35,11 +35,14 @@ session at once. The contract is
 without those three stays what it was, an access token for a bot somebody starts by hand.
 
 All three or none: a half-configured provider is refused. The `apiUrl` must be https and carry no
-query, fragment or credentials, because the room-server appends its own paths to it; a trailing
-slash is trimmed. The `apiSecret` is the key the provider issued, must be printable characters
+query, fragment or credentials (no `?` or `#` anywhere, not even a bare one at the end), because the
+room-server appends its own paths to it; a trailing slash is trimmed. The room server refuses to
+call an address on its own networks; see the room server's `botProviderPrivateHosts`. The `apiSecret` is the key the provider issued, must be printable characters
 without spaces, and is write-only: it is stored encrypted, never returned to any client, and the row
-reports only `hasApiSecret`. Leaving it empty in a patch keeps the stored key, and clearing `apiUrl`
-clears the job types and the key with it. `bot-verify` additionally returns the `credentialId` and
+reports only `hasApiSecret`. Leaving it empty in a patch keeps the stored key, but only while the
+origin of `apiUrl` (scheme, host and port) stays the same: a patch that moves the provider to
+another origin must carry the key again, so a stored key is only ever sent where it was entered
+for. Clearing `apiUrl` clears the job types and the key with it. `bot-verify` additionally returns the `credentialId` and
 the row's `jobTypes`, which the room-server uses to tie a bot to the jobs it was started for and to
 refuse a bot that claims a kind its key is not for.
 
