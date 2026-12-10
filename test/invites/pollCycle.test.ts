@@ -1,7 +1,7 @@
 import assert from 'assert';
 
 import { encrypt } from '../../src/invites/crypto';
-import { pollOnce, desiredMailboxes, mailboxTenants } from '../../src/invites/replyPoller';
+import { pollOnce, desiredMailboxes, mailboxTenants, createPollState } from '../../src/invites/replyPoller';
 import type { Application } from '../../src/declarations';
 import type { TenantInviteConfig } from '../../src/services/tenantInviteConfigs/tenantInviteConfigs.schema';
 import { logger } from '../../src/logger';
@@ -29,7 +29,7 @@ const captureWarnings = (): { calls: string[], restore: () => void } => {
 	return { calls, restore: () => { (logger as any).warn = original; } };
 };
 
-interface Message { uid: number; source: string | null; envelope?: { date?: Date, from?: Array<{ address?: string }> } }
+interface Message { uid: number; source: string | null; internalDate?: Date; envelope?: { date?: Date, from?: Array<{ address?: string }> } }
 
 // records the order of IMAP operations so the test can prove STORE runs after the FETCH
 // iterator drains, which is the ordering some servers hang on if violated
@@ -38,6 +38,7 @@ interface Trace {
 	flagged: number[][];
 	deleted: number[][];
 	searches: Array<Record<string, unknown>>;
+	fetchRange: number[] | undefined;
 	fetchQuery: Record<string, unknown> | undefined;
 	locksReleased: number;
 	loggedOut: number;
@@ -48,20 +49,26 @@ const installImap = (messages: Message[], opts: {
 	connectError?: Error;
 	flagError?: Error;
 	searchError?: Error;
+	unseenSearchError?: Error;
 	oldUids?: number[];
+	uidValidity?: bigint;
 } = {}): Trace => {
 	const trace: Trace = {
 		ops: [],
 		flagged: [],
 		deleted: [],
 		searches: [],
+		fetchRange: undefined,
 		fetchQuery: undefined,
 		locksReleased: 0,
 		loggedOut: 0,
 		constructed: []
 	};
 
+	const seen = new Set<number>();
+
 	imapModule.ImapFlow = class {
+		mailbox = { uidValidity: opts.uidValidity ?? 1n };
 		constructor(options: Record<string, unknown>) { trace.constructed.push(options); }
 		on(): void { /* noop */ }
 		async connect(): Promise<void> {
@@ -73,11 +80,13 @@ const installImap = (messages: Message[], opts: {
 
 			return { release: () => { trace.locksReleased++; trace.ops.push('release'); } };
 		}
-		fetch(query: Record<string, unknown>): AsyncGenerator<Message> {
+		fetch(range: number[], query: Record<string, unknown>): AsyncGenerator<Message> {
+			trace.fetchRange = range;
 			trace.fetchQuery = query;
 
 			return (async function *gen() {
 				for (const msg of messages) {
+					if (!range.includes(msg.uid)) continue;
 					trace.ops.push(`fetch:${msg.uid}`);
 					yield msg;
 				}
@@ -87,10 +96,16 @@ const installImap = (messages: Message[], opts: {
 			if (opts.flagError) throw opts.flagError;
 			trace.ops.push('flag');
 			trace.flagged.push(uids);
+			uids.forEach((uid) => seen.add(uid));
 		}
 		async search(query: Record<string, unknown>): Promise<number[]> {
 			trace.ops.push('search');
 			trace.searches.push(query);
+			if (query.seen === false) {
+				if (opts.unseenSearchError) throw opts.unseenSearchError;
+
+				return messages.map((m) => m.uid).filter((uid) => !seen.has(uid));
+			}
 			if (opts.searchError) throw opts.searchError;
 
 			return opts.oldUids ?? [];
@@ -126,9 +141,10 @@ const cfg = (over: Partial<TenantInviteConfig> = {}): TenantInviteConfig => ({
 	...over
 } as unknown as TenantInviteConfig);
 
-const replyMessage = (uid: number, meetingUid: string, sentAt = new Date()): Message => ({
+const replyMessage = (uid: number, meetingUid: string, receivedAt = new Date()): Message => ({
 	uid,
-	envelope: { date: sentAt, from: [ { address: 'guest@example.org' } ] },
+	internalDate: receivedAt,
+	envelope: { date: new Date(), from: [ { address: 'guest@example.org' } ] },
 	source: [
 		'From: guest@example.org',
 		'Content-Type: text/calendar; method=REPLY',
@@ -152,6 +168,27 @@ const plainMessage = (uid: number): Message => ({
 	uid,
 	source: 'From: someone@example.org\r\nSubject: hello\r\n\r\nnot a calendar message\r\n'
 });
+
+const requestMessage = (uid: number): Message => ({
+	uid,
+	envelope: { date: new Date(), from: [ { address: 'someone@example.org' } ] },
+	source: [
+		'From: someone@example.org',
+		'Content-Type: text/calendar; method=REQUEST',
+		'',
+		'BEGIN:VCALENDAR',
+		'METHOD:REQUEST',
+		'BEGIN:VEVENT',
+		'UID:uid-1@meet.example.edu',
+		'END:VEVENT',
+		'END:VCALENDAR',
+		''
+	].join('\r\n')
+});
+
+const fetched = (trace: Trace): string[] => trace.ops.filter((op) => op.startsWith('fetch:'));
+const retentionSearch = (trace: Trace): Record<string, unknown> | undefined => trace.searches.find((q) => q.seen === true);
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 // meetings whose uid is 'boom' make processing throw, standing in for a DB blip
 const app = (retentionDays?: number): Application => ({
@@ -193,12 +230,25 @@ describe('poll cycle', () => {
 		imapModule.ImapFlow = realImapFlow;
 	});
 
-	it('asks only for unseen messages, with source and uid', async () => {
+	it('asks for the unseen messages, then fetches them by uid with source, envelope and arrival time', async () => {
+		const trace = installImap([ plainMessage(3), plainMessage(4) ]);
+
+		await pollOnce(app(), cfg());
+
+		assert.deepStrictEqual(trace.searches[0], { seen: false });
+		assert.deepStrictEqual(trace.fetchRange, [ 3, 4 ]);
+		assert.strictEqual(trace.fetchQuery?.uid, true);
+		assert.strictEqual(trace.fetchQuery?.internalDate, true);
+		assert.strictEqual(trace.fetchQuery?.envelope, true);
+		assert.ok(trace.fetchQuery?.source);
+	});
+
+	it('fetches nothing when nothing is unseen', async () => {
 		const trace = installImap([]);
 
 		await pollOnce(app(), cfg());
 
-		assert.deepStrictEqual(trace.fetchQuery, { seen: false });
+		assert.strictEqual(trace.fetchRange, undefined);
 	});
 
 	it('connects with the configured host, port and TLS setting', async () => {
@@ -336,7 +386,7 @@ describe('poll cycle', () => {
 		});
 
 		it('does warn when it finally gives up on an unclaimed reply', async () => {
-			const old = new Date(Date.now() - (8 * 24 * 60 * 60 * 1000));
+			const old = new Date(Date.now() - (8 * DAY_MS));
 
 			installImap([ replyMessage(1, 'not-ours', old) ]);
 			const warnings = captureWarnings();
@@ -364,7 +414,7 @@ describe('poll cycle', () => {
 		});
 
 		it('gives up on an unclaimed reply once it is older than the window', async () => {
-			const old = new Date(Date.now() - (8 * 24 * 60 * 60 * 1000));
+			const old = new Date(Date.now() - (8 * DAY_MS));
 			const trace = installImap([ replyMessage(1, 'not-ours', old) ]);
 
 			await pollOnce(app(), cfg());
@@ -381,15 +431,136 @@ describe('poll cycle', () => {
 			assert.deepStrictEqual(trace.flagged, []);
 		});
 
+		it('judges the age by the time the mail server received it, not the Date header the sender wrote', async () => {
+			const backdated = replyMessage(1, 'not-ours');
+
+			backdated.envelope = { date: new Date(Date.now() - (30 * DAY_MS)), from: [ { address: 'guest@example.org' } ] };
+			const trace = installImap([ backdated ]);
+
+			await pollOnce(app(), cfg());
+
+			assert.deepStrictEqual(trace.flagged, [], 'a sender must not be able to have a reply consumed at once');
+		});
+
 		it('waits rather than guessing when the message has no usable date', async () => {
 			const msg = replyMessage(1, 'not-ours');
 
-			msg.envelope = {};
+			msg.internalDate = undefined;
 			const trace = installImap([ msg ]);
 
 			await pollOnce(app(), cfg());
 
 			assert.deepStrictEqual(trace.flagged, [], 'never consume what cannot be shown to be abandoned');
+		});
+	});
+
+	describe('mail left unread', () => {
+		it('reads a message it leaves unread only once while it stays unseen', async () => {
+			const state = createPollState();
+			const messages = [ plainMessage(1), requestMessage(2), replyMessage(3, 'not-ours') ];
+			const first = installImap(messages);
+
+			await pollOnce(app(), cfg(), undefined, state);
+			assert.deepStrictEqual(fetched(first), [ 'fetch:1', 'fetch:2', 'fetch:3' ]);
+
+			const second = installImap(messages);
+
+			await pollOnce(app(), cfg(), undefined, state);
+			assert.strictEqual(second.fetchRange, undefined, `read again: ${fetched(second).join(',')}`);
+			assert.deepStrictEqual(second.flagged, []);
+		});
+
+		it('reads a new message next to the ones it has already read', async () => {
+			const state = createPollState();
+
+			installImap([ plainMessage(1), plainMessage(2) ]);
+			await pollOnce(app(), cfg(), undefined, state);
+
+			const trace = installImap([ plainMessage(1), plainMessage(2), replyMessage(3, 'uid-1@meet.example.edu') ]);
+
+			await pollOnce(app(), cfg(), undefined, state);
+			assert.deepStrictEqual(trace.fetchRange, [ 3 ]);
+			assert.deepStrictEqual(trace.flagged, [ [ 3 ] ]);
+		});
+
+		it('reads a message again when processing it failed', async () => {
+			const state = createPollState();
+
+			installImap([ replyMessage(1, 'boom') ]);
+			await pollOnce(app(), cfg(), undefined, state);
+
+			const trace = installImap([ replyMessage(1, 'boom') ]);
+
+			await pollOnce(app(), cfg(), undefined, state);
+			assert.deepStrictEqual(fetched(trace), [ 'fetch:1' ], 'a transient error must still retry');
+		});
+
+		it('consumes an unclaimed reply when the window has passed, without reading it again', async () => {
+			const state = createPollState();
+
+			state.uidValidity = 1n;
+			state.leftUnread.set(1, Date.now() - (8 * DAY_MS));
+			state.leftUnread.set(2, Date.now() - DAY_MS);
+			const trace = installImap([ replyMessage(1, 'not-ours'), replyMessage(2, 'not-ours') ]);
+			const warnings = captureWarnings();
+
+			try {
+				await pollOnce(app(), cfg(), undefined, state);
+			} finally {
+				warnings.restore();
+			}
+
+			assert.deepStrictEqual(trace.flagged, [ [ 1 ] ]);
+			assert.deepStrictEqual(fetched(trace), []);
+			assert.deepStrictEqual([ ...state.leftUnread.keys() ], [ 2 ]);
+			assert.strictEqual(warnings.calls.length, 1);
+			assert.match(warnings.calls[0], /older than the unclaimed window/);
+		});
+
+		it('forgets a message once it is no longer unseen', async () => {
+			const state = createPollState();
+
+			state.uidValidity = 1n;
+			state.leftUnread.set(1, null);
+			state.leftUnread.set(2, null);
+			installImap([ plainMessage(2) ]);
+
+			await pollOnce(app(), cfg(), undefined, state);
+
+			assert.deepStrictEqual([ ...state.leftUnread.keys() ], [ 2 ]);
+		});
+
+		it('starts over when the mailbox has new uids (UIDVALIDITY)', async () => {
+			const state = createPollState();
+
+			state.uidValidity = 1n;
+			state.leftUnread.set(1, null);
+			const trace = installImap([ plainMessage(1) ], { uidValidity: 2n });
+
+			await pollOnce(app(), cfg(), undefined, state);
+
+			assert.deepStrictEqual(fetched(trace), [ 'fetch:1' ]);
+		});
+
+		it('reads at most 100 messages a cycle, the newest first', async () => {
+			const state = createPollState();
+			const messages = Array.from({ length: 150 }, (_, i) => plainMessage(i + 1));
+			const first = installImap(messages);
+
+			await pollOnce(app(), cfg(), undefined, state);
+			assert.strictEqual(first.fetchRange?.length, 100);
+			assert.strictEqual(first.fetchRange?.[0], 51);
+			assert.strictEqual(first.fetchRange?.[99], 150);
+
+			const second = installImap(messages);
+
+			await pollOnce(app(), cfg(), undefined, state);
+			assert.deepStrictEqual(second.fetchRange, Array.from({ length: 50 }, (_, i) => i + 1));
+
+			const third = installImap(messages);
+
+			await pollOnce(app(), cfg(), undefined, state);
+			assert.strictEqual(third.fetchRange, undefined);
 		});
 	});
 
@@ -400,8 +571,8 @@ describe('poll cycle', () => {
 			await pollOnce(app(30), cfg());
 
 			assert.deepStrictEqual(trace.deleted, [ [ 4, 5 ] ]);
-			assert.strictEqual(trace.searches[0].seen, true, 'only mail we already processed may be purged');
-			assert.ok(trace.searches[0].before instanceof Date);
+			assert.ok(retentionSearch(trace), 'only mail we already processed may be purged');
+			assert.ok(retentionSearch(trace)?.before instanceof Date);
 		});
 
 		it('does not delete when nothing is old enough', async () => {
@@ -417,7 +588,7 @@ describe('poll cycle', () => {
 
 			await pollOnce(app(-1), cfg());
 
-			assert.deepStrictEqual(trace.searches, [], 'a negative retention must not even search');
+			assert.strictEqual(retentionSearch(trace), undefined, 'a negative retention must not even search');
 			assert.deepStrictEqual(trace.deleted, []);
 		});
 
@@ -426,7 +597,7 @@ describe('poll cycle', () => {
 
 			await pollOnce(app(), cfg());
 
-			const before = trace.searches[0].before as Date;
+			const before = retentionSearch(trace)?.before as Date;
 			const days = (Date.now() - before.getTime()) / (24 * 60 * 60 * 1000);
 
 			assert.ok(days > 29.9 && days < 30.1, `expected a 30 day cutoff, got ${days}`);
@@ -453,7 +624,7 @@ describe('poll cycle', () => {
 		});
 
 		it('releases the lock even when the cycle fails midway', async () => {
-			const trace = installImap([], { searchError: new Error('boom') });
+			const trace = installImap([], { unseenSearchError: new Error('boom') });
 
 			await pollOnce(app(30), cfg());
 
