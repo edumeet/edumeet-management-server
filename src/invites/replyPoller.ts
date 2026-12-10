@@ -341,7 +341,8 @@ export const processReplyIcs = async (app: Application, icsSource: string, sende
 
 			// A reply cannot be newer than the invitation it answers, nor than now. Otherwise one
 			// reply with a huge SEQUENCE or a future DTSTAMP makes every later reply look stale.
-			const sequence = Math.min(evSequence, Number(meeting.sequence) || 0);
+			// A whole number from 0: the column refuses anything else, and the poller retries what fails.
+			const sequence = Math.max(0, Math.min(Math.floor(evSequence), Number(meeting.sequence) || 0));
 			const dtstamp = Math.min(evDtstampMs, Date.now());
 
 			// Per-occurrence exception: write to meetingOccurrenceRsvps; leave series partstat alone.
@@ -549,7 +550,14 @@ export const pollOnce = async (
 						unclaimedCount++;
 					}
 				} catch (err) {
-					logger.error(`[invites/replyPoller] msg uid=${msg.uid} failed to process, left unread:`, err);
+					// Data a validator refuses (400) is refused again on every cycle. Any other error, the
+					// database being down for one, is retried.
+					if ((err as { code?: unknown } | undefined)?.code === 400) {
+						logger.warn(`[invites/replyPoller] msg uid=${msg.uid} was refused, not read again: ${(err as Error).message}`);
+						state.leftUnread.set(msg.uid, null);
+					} else {
+						logger.error(`[invites/replyPoller] msg uid=${msg.uid} failed to process, left unread:`, err);
+					}
 				}
 			}
 

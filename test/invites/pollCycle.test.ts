@@ -1,4 +1,5 @@
 import assert from 'assert';
+import { BadRequest } from '@feathersjs/errors';
 
 import { encrypt } from '../../src/invites/crypto';
 import { pollOnce, desiredMailboxes, mailboxTenants, createPollState } from '../../src/invites/replyPoller';
@@ -206,6 +207,7 @@ const app = (retentionDays?: number): Application => ({
 			return {
 				find: async (params: { query: { uid: string } }) => {
 					if (params.query.uid === 'boom') throw new Error('database is down');
+					if (params.query.uid === 'refused') throw new BadRequest('validation failed');
 					if (params.query.uid === 'not-ours') return [];
 
 					return [ { id: 11, sequence: 1 } ];
@@ -493,6 +495,25 @@ describe('poll cycle', () => {
 
 			await pollOnce(app(), cfg(), undefined, state);
 			assert.deepStrictEqual(fetched(trace), [ 'fetch:1' ], 'a transient error must still retry');
+		});
+
+		it('does not read again a message whose data was refused (400), as it would be on every cycle', async () => {
+			const state = createPollState();
+			const warnings = captureWarnings();
+
+			try {
+				installImap([ replyMessage(1, 'refused') ]);
+				await pollOnce(app(), cfg(), undefined, state);
+			} finally {
+				warnings.restore();
+			}
+
+			const trace = installImap([ replyMessage(1, 'refused') ]);
+
+			await pollOnce(app(), cfg(), undefined, state);
+			assert.deepStrictEqual(fetched(trace), []);
+			assert.deepStrictEqual(trace.flagged, [], 'refused is not consumed: it stays unread for whoever reads the mailbox');
+			assert.match(warnings.calls.join('\n'), /was refused, not read again/);
 		});
 
 		it('consumes an unclaimed reply when the window has passed, without reading it again', async () => {

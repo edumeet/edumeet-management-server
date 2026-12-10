@@ -33,6 +33,18 @@ describe('replies and the tenant of the meeting', () => {
 		'END:VEVENT',
 		'END:VCALENDAR'
 	].join('\r\n');
+	const crafted = (attendeeAddress: string, sequence = '0', dtstamp = '20260910T090000Z'): string => [
+		'BEGIN:VCALENDAR',
+		'VERSION:2.0',
+		'METHOD:REPLY',
+		'BEGIN:VEVENT',
+		`UID:${stamp}@example.edu`,
+		`SEQUENCE:${sequence}`,
+		`DTSTAMP:${dtstamp}`,
+		`ATTENDEE;PARTSTAT=DECLINED:mailto:${attendeeAddress}`,
+		'END:VEVENT',
+		'END:VCALENDAR'
+	].join('\r\n');
 	const answer = async (): Promise<string> => (await knex()('meetingAttendees').where({ id: attendee })
 		.first('partstat')).partstat;
 	const occurrenceAnswers = async (): Promise<number> => (await knex()('meetingOccurrenceRsvps').where({ meetingAttendeeId: attendee })).length;
@@ -102,6 +114,19 @@ describe('replies and the tenant of the meeting', () => {
 		assert.strictEqual(await occurrenceAnswers(), 0);
 	});
 
+	// The poller remembers a message refused with a 400 and does not read it again, so the data a
+	// sender controls must be refused with a 400 on both databases, not with an error it retries.
+	it('a reply naming an address no attendee can have is refused with a 400', async () => {
+		for (const address of [ 'x', 'a@x.no?x', `${'a'.repeat(250)}@x.no` ]) {
+			await assert.rejects(
+				processReplyIcs(app, crafted(address), address, [ meetingTenant ]),
+				(err: { code?: number }) => err.code === 400,
+				address
+			);
+		}
+		assert.strictEqual(await answer(), 'ACCEPTED');
+	});
+
 	it('a reply in a mailbox the meeting\'s tenant shares is applied', async () => {
 		const occurrence = await processReplyIcs(app, reply('TENTATIVE', '20260917T100000Z'), guest, [ mailboxTenant, meetingTenant ]);
 		const series = await processReplyIcs(app, reply('DECLINED'), guest, [ mailboxTenant, meetingTenant ]);
@@ -110,5 +135,18 @@ describe('replies and the tenant of the meeting', () => {
 		assert.deepStrictEqual(series, { isReply: true, claimed: 1, updated: 1 });
 		assert.strictEqual(await answer(), 'DECLINED');
 		assert.strictEqual(await occurrenceAnswers(), 1);
+	});
+
+	it('a reply with a SEQUENCE the column cannot hold is stored as a whole number from 0', async () => {
+		const stored = async (): Promise<number> => Number((await knex()('meetingAttendees').where({ id: attendee })
+			.first('replySequence')).replySequence);
+
+		await knex()('meetings').where({ id: meeting })
+			.update({ sequence: 5 });
+
+		assert.deepStrictEqual(await processReplyIcs(app, crafted(guest, '-99999999999', '20260912T090000Z'), guest, [ meetingTenant ]), { isReply: true, claimed: 1, updated: 1 });
+		assert.strictEqual(await stored(), 0);
+		assert.deepStrictEqual(await processReplyIcs(app, crafted(guest, '2.5', '20260913T090000Z'), guest, [ meetingTenant ]), { isReply: true, claimed: 1, updated: 1 });
+		assert.strictEqual(await stored(), 2);
 	});
 });
