@@ -130,6 +130,28 @@ describe('reply processing', () => {
 		assert.strictEqual(f.rec.attendeePatches.length, 0);
 	});
 
+	it('does not parse a calendar that is not a REPLY', async () => {
+		const f = fixture();
+		// eslint-disable-next-line @typescript-eslint/no-require-imports
+		const ical = require('node-ical');
+		const parse = ical.sync.parseICS;
+		let parsed = 0;
+
+		ical.sync.parseICS = (...args: unknown[]) => {
+			parsed++;
+
+			return parse(...args);
+		};
+		try {
+			await processReplyIcs(f.app, reply({ METHOD: 'REQUEST' }), GUEST, TENANTS);
+			assert.strictEqual(parsed, 0);
+			await processReplyIcs(f.app, reply(), GUEST, TENANTS);
+			assert.strictEqual(parsed, 1);
+		} finally {
+			ical.sync.parseICS = parse;
+		}
+	});
+
 	it('normalizes an unrecognized partstat to NEEDS-ACTION', async () => {
 		const f = fixture();
 

@@ -4,7 +4,7 @@ import nodemailer from 'nodemailer';
 
 import { encrypt } from '../../src/invites/crypto';
 import { closeAllSenders } from '../../src/invites/sender';
-import { registerMeetingEventHandlers, DISPATCH_DEBOUNCE_MS, beforeMeetingRemoveDispatch } from '../../src/invites/dispatcher';
+import { registerMeetingEventHandlers, DISPATCH_DEBOUNCE_MS, beforeMeetingRemoveDispatch, sendQueueCount } from '../../src/invites/dispatcher';
 import { rememberMeetingsOnly, resendInvitesOnMeetingsOnlyChange } from '../../src/hooks/meetingsOnlyChange';
 import type { Application, HookContext } from '../../src/declarations';
 import { logger } from '../../src/logger';
@@ -202,6 +202,7 @@ describe('meetings-only rooms and the invite pipeline', () => {
 		const h = harness(true, true);
 
 		await beforeMeetingRemoveDispatch({ app: h.app, id: 1, params: {} } as unknown as HookContext);
+		while (sendQueueCount() > 0) await wait(5);
 
 		assert.strictEqual(sent.length, 1);
 		assert.strictEqual(sent[0].icalEvent.method, 'CANCEL');

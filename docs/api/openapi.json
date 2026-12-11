@@ -15417,10 +15417,12 @@
 						"type": "integer"
 					},
 					"title": {
+						"maxLength": 255,
 						"description": "Title, shown in the invitation and in the list of upcoming meetings.",
 						"type": "string"
 					},
 					"description": {
+						"maxLength": 10000,
 						"description": "Text of the invitation.",
 						"type": "string"
 					},
@@ -15525,10 +15527,12 @@
 						"type": "integer"
 					},
 					"title": {
+						"maxLength": 255,
 						"description": "Title, shown in the invitation and in the list of upcoming meetings.",
 						"type": "string"
 					},
 					"description": {
+						"maxLength": 10000,
 						"description": "Text of the invitation.",
 						"type": "string"
 					},
@@ -15585,10 +15589,12 @@
 						"type": "integer"
 					},
 					"title": {
+						"maxLength": 255,
 						"description": "Title, shown in the invitation and in the list of upcoming meetings.",
 						"type": "string"
 					},
 					"description": {
+						"maxLength": 10000,
 						"description": "Text of the invitation.",
 						"type": "string"
 					},

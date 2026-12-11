@@ -1,4 +1,5 @@
 import { ImapFlow } from 'imapflow';
+import { ERROR } from '@feathersjs/knex';
 import ical from 'node-ical';
 import { createHash } from 'crypto';
 import type { Application } from '../declarations';
@@ -18,6 +19,24 @@ const UNCLAIMED_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 // Small settle before the first cycle so boot is not competing with migrations.
 
 export const POLLER_BOOT_DELAY_MS = 5000;
+// Read newest first, so a backlog of old mail does not hold back a reply that just arrived.
+const MAX_MESSAGES_PER_CYCLE = 100;
+
+// The unseen messages a poller has read and left unread are not read again while they stay
+// unseen; an unclaimed reply keeps its arrival time for the unclaimed window. Kept here, not as
+// a flag on the message: \Seen would let retention delete mail that is not ours, and not every
+// server keeps custom keywords.
+export interface PollState {
+	uidValidity?: bigint;
+	leftUnread: Map<number, number | null>;
+}
+
+export const createPollState = (): PollState => ({ leftUnread: new Map() });
+
+// Data a validator refuses (400) is refused again on every cycle. A database error is not, also
+// one the database adapter reports as a 400 (a MySQL deadlock, a row deleted meanwhile).
+const refusedByValidator = (err: unknown): boolean =>
+	typeof err === 'object' && err !== null && (err as { code?: unknown }).code === 400 && !(ERROR in err);
 
 // Pollers are keyed by MAILBOX identity (host, port, TLS mode, user and password), NOT by
 // tenant. Multiple tenants commonly share one invite mailbox (e.g. invitation@edumeet.eu);
@@ -201,6 +220,12 @@ export interface ReplyOutcome {
 // tenantIds: the tenants the mailbox the reply was read from belongs to. A reply answers
 // only for their meetings: what a mailbox holds is vouched for by its own tenants alone.
 export const processReplyIcs = async (app: Application, icsSource: string, sender: string | undefined, tenantIds: number[]): Promise<ReplyOutcome> => {
+	if (!/^METHOD:REPLY\s*$/mi.test(icsSource)) {
+		logger.debug('[invites/replyPoller] ICS is not a REPLY, not parsed');
+
+		return { isReply: false, claimed: 0, updated: 0 };
+	}
+
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	let parsed: any;
 
@@ -322,7 +347,8 @@ export const processReplyIcs = async (app: Application, icsSource: string, sende
 
 			// A reply cannot be newer than the invitation it answers, nor than now. Otherwise one
 			// reply with a huge SEQUENCE or a future DTSTAMP makes every later reply look stale.
-			const sequence = Math.min(evSequence, Number(meeting.sequence) || 0);
+			// A whole number from 0: the column refuses anything else, and the poller retries what fails.
+			const sequence = Math.max(0, Math.min(Math.floor(evSequence), Number(meeting.sequence) || 0));
 			const dtstamp = Math.min(evDtstampMs, Date.now());
 
 			// Per-occurrence exception: write to meetingOccurrenceRsvps; leave series partstat alone.
@@ -396,7 +422,12 @@ export const processReplyIcs = async (app: Application, icsSource: string, sende
 	return { isReply: true, claimed, updated };
 };
 
-export const pollOnce = async (app: Application, tenantConfig: TenantInviteConfig, tenantIds: number[] = [ Number(tenantConfig.tenantId) ]): Promise<void> => {
+export const pollOnce = async (
+	app: Application,
+	tenantConfig: TenantInviteConfig,
+	tenantIds: number[] = [ Number(tenantConfig.tenantId) ],
+	state: PollState = createPollState()
+): Promise<void> => {
 	if (!tenantConfig.imapHost) return;
 	const invites = app.get('invites');
 
@@ -445,20 +476,48 @@ export const pollOnce = async (app: Application, tenantConfig: TenantInviteConfi
 		const lock = await client.getMailboxLock('INBOX');
 
 		try {
-			let unseenCount = 0;
+			let readCount = 0;
 			let icsFoundCount = 0;
 			let unclaimedCount = 0;
 			const uidsToMarkSeen: number[] = [];
+			const uidValidity = client.mailbox ? client.mailbox.uidValidity : undefined;
+
+			if (state.uidValidity !== uidValidity) {
+				state.leftUnread.clear();
+				state.uidValidity = uidValidity;
+			}
+
+			const unseen = await client.search({ seen: false }, { uid: true }) || [];
+			const stillUnseen = new Set(unseen);
+			const due = new Set<number>();
+
+			for (const [ uid, arrivedMs ] of state.leftUnread) {
+				if (!stillUnseen.has(uid)) {
+					state.leftUnread.delete(uid);
+				} else if (arrivedMs !== null && Date.now() - arrivedMs > UNCLAIMED_TTL_MS) {
+					logger.warn(`[invites/replyPoller] msg uid=${uid} is a REPLY no meeting here owns and is older than the unclaimed window; marking seen`);
+					state.leftUnread.delete(uid);
+					due.add(uid);
+					uidsToMarkSeen.push(uid);
+				}
+			}
+
+			const toRead = unseen.filter((uid) => !state.leftUnread.has(uid) && !due.has(uid)).slice(-MAX_MESSAGES_PER_CYCLE);
 
 			// A reply is a few kilobytes; only the start of a larger message is fetched and parsed.
-			for await (const msg of client.fetch({ seen: false }, { source: { maxLength: MAX_REPLY_BYTES }, envelope: true, uid: true })) {
-				unseenCount++;
+			const messages = toRead.length > 0
+				? client.fetch(toRead, { source: { maxLength: MAX_REPLY_BYTES }, envelope: true, internalDate: true, uid: true }, { uid: true })
+				: [];
+
+			for await (const msg of messages) {
+				readCount++;
 				if (!msg.source) continue;
 
 				const ics = extractIcs(msg.source.toString('utf8'));
 
 				if (!ics) {
 					logger.debug(`[invites/replyPoller] msg uid=${msg.uid} has no VCALENDAR block`);
+					state.leftUnread.set(msg.uid, null);
 					continue;
 				}
 
@@ -472,7 +531,10 @@ export const pollOnce = async (app: Application, tenantConfig: TenantInviteConfi
 					const from = msg.envelope?.from ?? [];
 					const outcome = await processReplyIcs(app, ics, from.length === 1 ? from[0].address : undefined, tenantIds);
 
-					if (!outcome.isReply) continue;
+					if (!outcome.isReply) {
+						state.leftUnread.set(msg.uid, null);
+						continue;
+					}
 
 					// Marking a message \Seen hides it from every other client of this mailbox, so
 					// only consume replies this deployment actually recognised. An unrecognised one
@@ -483,16 +545,24 @@ export const pollOnce = async (app: Application, tenantConfig: TenantInviteConfi
 						continue;
 					}
 
-					const sentMs = msg.envelope?.date ? new Date(msg.envelope.date).getTime() : NaN;
+					// The time the mail server received it: the sender writes the Date header.
+					const arrivedMs = msg.internalDate ? new Date(msg.internalDate).getTime() : NaN;
 
-					if (Number.isFinite(sentMs) && Date.now() - sentMs > UNCLAIMED_TTL_MS) {
+					if (Number.isFinite(arrivedMs) && Date.now() - arrivedMs > UNCLAIMED_TTL_MS) {
 						logger.warn(`[invites/replyPoller] msg uid=${msg.uid} is a REPLY no meeting here owns and is older than the unclaimed window; marking seen`);
 						uidsToMarkSeen.push(msg.uid);
 					} else {
+						state.leftUnread.set(msg.uid, Number.isFinite(arrivedMs) ? arrivedMs : null);
 						unclaimedCount++;
 					}
 				} catch (err) {
-					logger.error(`[invites/replyPoller] msg uid=${msg.uid} failed to process, left unread:`, err);
+					// Any other error, the database being down for one, is retried.
+					if (refusedByValidator(err)) {
+						logger.warn(`[invites/replyPoller] msg uid=${msg.uid} was refused, not read again: ${(err as Error).message}`);
+						state.leftUnread.set(msg.uid, null);
+					} else {
+						logger.error(`[invites/replyPoller] msg uid=${msg.uid} failed to process, left unread:`, err);
+					}
 				}
 			}
 
@@ -507,8 +577,8 @@ export const pollOnce = async (app: Application, tenantConfig: TenantInviteConfi
 				}
 			}
 
-			if (unseenCount > 0) {
-				logger.info(`[invites/replyPoller] mailbox ${mb} polled ${unseenCount} unseen message(s), ${icsFoundCount} had ICS`);
+			if (readCount > 0) {
+				logger.info(`[invites/replyPoller] mailbox ${mb} read ${readCount} of ${unseen.length} unseen message(s), ${icsFoundCount} had ICS`);
 			}
 
 			if (unclaimedCount > 0) {
@@ -557,6 +627,7 @@ const startPoller = (app: Application, key: string, cfg: TenantInviteConfig, ten
 	const intervalMs = invites?.imapPollIntervalMs ?? DEFAULT_POLL_MS;
 	const bootDelayMs = invites?.imapPollBootDelayMs ?? POLLER_BOOT_DELAY_MS;
 	const state = { timer: undefined as unknown as NodeJS.Timeout, stopped: false };
+	const pollState = createPollState();
 
 	// Rescheduling lives in the finally: a rejection escaping here would otherwise both
 	// surface as an unhandled rejection and end the poller for good, so RSVP processing would
@@ -564,7 +635,7 @@ const startPoller = (app: Application, key: string, cfg: TenantInviteConfig, ten
 	const tick = async () => {
 		if (state.stopped) return;
 		try {
-			await pollOnce(app, cfg, tenantIds);
+			await pollOnce(app, cfg, tenantIds, pollState);
 		} catch (err) {
 			logger.error(`[invites/replyPoller] mailbox ${mailboxLabel(cfg)} poll cycle threw:`, err);
 		} finally {
