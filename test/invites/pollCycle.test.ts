@@ -1,5 +1,6 @@
 import assert from 'assert';
 import { BadRequest } from '@feathersjs/errors';
+import { ERROR } from '@feathersjs/knex';
 
 import { encrypt } from '../../src/invites/crypto';
 import { pollOnce, desiredMailboxes, mailboxTenants, createPollState } from '../../src/invites/replyPoller';
@@ -208,6 +209,7 @@ const app = (retentionDays?: number): Application => ({
 				find: async (params: { query: { uid: string } }) => {
 					if (params.query.uid === 'boom') throw new Error('database is down');
 					if (params.query.uid === 'refused') throw new BadRequest('validation failed');
+					if (params.query.uid === 'deadlock') throw Object.assign(new BadRequest('Deadlock found'), { [ERROR]: new Error('ER_LOCK_DEADLOCK') });
 					if (params.query.uid === 'not-ours') return [];
 
 					return [ { id: 11, sequence: 1 } ];
@@ -514,6 +516,18 @@ describe('poll cycle', () => {
 			assert.deepStrictEqual(fetched(trace), []);
 			assert.deepStrictEqual(trace.flagged, [], 'refused is not consumed: it stays unread for whoever reads the mailbox');
 			assert.match(warnings.calls.join('\n'), /was refused, not read again/);
+		});
+
+		it('reads again a message whose processing hit a database error reported as a 400', async () => {
+			const state = createPollState();
+
+			installImap([ replyMessage(1, 'deadlock') ]);
+			await pollOnce(app(), cfg(), undefined, state);
+
+			const trace = installImap([ replyMessage(1, 'deadlock') ]);
+
+			await pollOnce(app(), cfg(), undefined, state);
+			assert.deepStrictEqual(fetched(trace), [ 'fetch:1' ], 'a deadlock passes; its RSVP must not be lost');
 		});
 
 		it('consumes an unclaimed reply when the window has passed, without reading it again', async () => {

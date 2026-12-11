@@ -1,5 +1,6 @@
 import assert from 'assert';
 import { app } from '../../src/app';
+import { ERROR } from '@feathersjs/knex';
 import { processReplyIcs } from '../../src/invites/replyPoller';
 import { logger } from '../../src/logger';
 
@@ -114,13 +115,13 @@ describe('replies and the tenant of the meeting', () => {
 		assert.strictEqual(await occurrenceAnswers(), 0);
 	});
 
-	// The poller remembers a message refused with a 400 and does not read it again, so the data a
-	// sender controls must be refused with a 400 on both databases, not with an error it retries.
-	it('a reply naming an address no attendee can have is refused with a 400', async () => {
+	// The poller remembers a message a validator refuses and does not read it again, so the data a
+	// sender controls must be refused by the validator on both databases, not by the database.
+	it('a reply naming an address no attendee can have is refused by the validator', async () => {
 		for (const address of [ 'x', 'a@x.no?x', `${'a'.repeat(250)}@x.no` ]) {
 			await assert.rejects(
 				processReplyIcs(app, crafted(address), address, [ meetingTenant ]),
-				(err: { code?: number }) => err.code === 400,
+				(err: object) => (err as { code?: number }).code === 400 && !(ERROR in err),
 				address
 			);
 		}

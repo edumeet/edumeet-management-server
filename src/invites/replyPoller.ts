@@ -1,4 +1,5 @@
 import { ImapFlow } from 'imapflow';
+import { ERROR } from '@feathersjs/knex';
 import ical from 'node-ical';
 import { createHash } from 'crypto';
 import type { Application } from '../declarations';
@@ -31,6 +32,11 @@ export interface PollState {
 }
 
 export const createPollState = (): PollState => ({ leftUnread: new Map() });
+
+// Data a validator refuses (400) is refused again on every cycle. A database error is not, also
+// one the database adapter reports as a 400 (a MySQL deadlock, a row deleted meanwhile).
+const refusedByValidator = (err: unknown): boolean =>
+	typeof err === 'object' && err !== null && (err as { code?: unknown }).code === 400 && !(ERROR in err);
 
 // Pollers are keyed by MAILBOX identity (host, port, TLS mode, user and password), NOT by
 // tenant. Multiple tenants commonly share one invite mailbox (e.g. invitation@edumeet.eu);
@@ -550,9 +556,8 @@ export const pollOnce = async (
 						unclaimedCount++;
 					}
 				} catch (err) {
-					// Data a validator refuses (400) is refused again on every cycle. Any other error, the
-					// database being down for one, is retried.
-					if ((err as { code?: unknown } | undefined)?.code === 400) {
+					// Any other error, the database being down for one, is retried.
+					if (refusedByValidator(err)) {
 						logger.warn(`[invites/replyPoller] msg uid=${msg.uid} was refused, not read again: ${(err as Error).message}`);
 						state.leftUnread.set(msg.uid, null);
 					} else {
