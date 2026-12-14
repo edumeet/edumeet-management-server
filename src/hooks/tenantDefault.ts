@@ -1,4 +1,4 @@
-import { NotAuthenticated } from '@feathersjs/errors';
+import { BadRequest, NotAuthenticated } from '@feathersjs/errors';
 import { HookContext } from '../declarations';
 
 // The locks are the super administrator's: a tenant admin may change what is not locked, never
@@ -70,4 +70,33 @@ export const tenantDefault = async (context: HookContext): Promise<void> => {
 		
 	}
 
+};
+
+// A tenant's defaults stay with the tenant they were created for. The admin UI sends the
+// entry's tenantId back with every change, so the same value passes; another one is refused
+// instead of moving the entry, which took the defaults from one tenant and gave them to another,
+// or failed in the database when the other tenant had an entry of its own.
+export const tenantIdUnchanged = async (context: HookContext): Promise<void> => {
+	const data = context.data as Record<string, unknown> | undefined;
+
+	if (!data || !('tenantId' in data) || context.id === null || context.id === undefined) return;
+
+	const sent = parseInt(String(data.tenantId), 10);
+
+	// not a number: normalizeDefaults drops it
+	if (!Number.isFinite(sent)) return;
+
+	const item = await context.app.service('defaults').get(context.id);
+
+	if (sent !== Number(item.tenantId))
+		throw new BadRequest('The defaults of a tenant cannot be moved to another tenant');
+};
+
+// After the fields a tenant admin may not change are taken out, nothing may be left to write.
+// The database refuses an empty update, so answer with the entry as it is.
+export const emptyPatchKeepsEntry = async (context: HookContext): Promise<void> => {
+	if (context.id === null || context.id === undefined) return;
+	if (Object.keys(context.data ?? {}).length > 0) return;
+
+	context.result = await context.app.service('defaults')._get(context.id);
 };

@@ -2118,7 +2118,7 @@
 					"roomOwner": "None.",
 					"user": "None."
 				},
-				"description": "Changes the fields that are sent. Do not send `id`, `tenantId` or `defaultRole`: `defaultRole` is read only,\nset `defaultRoleId` instead.\n\nFor a tenant admin some fields are kept as they are, without an error (the admin UI sends the whole entry back):\n`numberLimit`, every `…Lock` field, every setting whose lock is set, and `managerManagedRoomNumberLimit` once\nit has a value.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Any field of any tenant's entry. |\n| Tenant admin or owner | Their tenant's entry, except the fields above. The default role must be one of their tenant's roles. |\n| Room owner | None. |\n| Other user of the tenant | None. |",
+				"description": "Changes the fields that are sent. `id` and `defaultRole` are refused: `defaultRole` is read only, set\n`defaultRoleId` instead. `tenantId` may be sent only with the entry's own tenant (the admin UI sends it back);\nthe defaults of a tenant cannot be moved to another tenant.\n\nFor a tenant admin some fields are kept as they are, without an error (the admin UI sends the whole entry back):\n`numberLimit`, every `…Lock` field, every setting whose lock is set, and `managerManagedRoomNumberLimit` once\nit has a value. When nothing else is left, the entry is returned unchanged.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Any field of any tenant's entry. |\n| Tenant admin or owner | Their tenant's entry, except the fields above. The default role must be one of their tenant's roles. |\n| Room owner | None. |\n| Other user of the tenant | None. |",
 				"parameters": [
 					{
 						"name": "id",
@@ -2151,7 +2151,7 @@
 						}
 					},
 					"400": {
-						"description": "The body does not match the schema.",
+						"description": "The body does not match the schema (also when it holds `id` or `defaultRole`), or `tenantId` is not the entry's tenant.",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -4607,7 +4607,7 @@
 					"roomOwner": "The users of their tenant; names and e-mail addresses as described above.",
 					"user": "The users of their tenant; names and e-mail addresses as described above."
 				},
-				"description": "For everyone but super admins the list holds only users of their own tenant, whatever the query asks for.\nUsers who are not admins can filter `email` only by the exact address (no `$like`, `$in`, `$ne` or sorting\nby it). Finding a user that way allows storing them in `resolvedUsers` for the next ten minutes.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | All users. |\n| Tenant admin or owner | The users of their tenant, with all fields. |\n| Room owner | The users of their tenant; names and e-mail addresses as described above. |\n| Other user of the tenant | The users of their tenant; names and e-mail addresses as described above. |",
+				"description": "For everyone but super admins the list holds only users of their own tenant, whatever the query asks for.\nUsers who are not admins can filter `email` only by the exact address (no `$like`, `$in`, `$ne` or sorting\nby it), and cannot filter or sort by `ssoId` at all. Finding a user by e-mail allows storing them in\n`resolvedUsers` for the next ten minutes.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | All users. |\n| Tenant admin or owner | The users of their tenant, with all fields. |\n| Room owner | The users of their tenant; names and e-mail addresses as described above. |\n| Other user of the tenant | The users of their tenant; names and e-mail addresses as described above. |",
 				"parameters": [
 					{
 						"name": "$limit",
@@ -4946,7 +4946,7 @@
 						}
 					},
 					"400": {
-						"description": "The query does not match the schema, or a user who is not an admin filtered `email` other than by the exact address.",
+						"description": "The query does not match the schema, or a user who is not an admin filtered `email` other than by the exact address, or filtered or sorted by `ssoId`.",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -5067,6 +5067,16 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/User"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "A user who is not an admin added a query on `email` other than the exact address, or on `ssoId`.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
 								}
 							}
 						}
@@ -13766,10 +13776,6 @@
 				"additionalProperties": false,
 				"type": "object",
 				"properties": {
-					"id": {
-						"description": "Id of the entry, assigned by the server.",
-						"type": "integer"
-					},
 					"tenantId": {
 						"description": "The tenant. A tenant has at most one entry.",
 						"type": "integer"
@@ -13885,10 +13891,6 @@
 					"defaultRoleId": {
 						"description": "The role everyone gets in ad-hoc rooms and in rooms that do not set a default role. Must be a role of the tenant.",
 						"type": "integer"
-					},
-					"defaultRole": {
-						"description": "The default role with its permissions, as `roles` returns it. Read only: set `defaultRoleId`.",
-						"$ref": "#/components/schemas/Role"
 					}
 				}
 			},
