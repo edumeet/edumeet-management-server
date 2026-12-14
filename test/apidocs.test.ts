@@ -1,10 +1,13 @@
 import assert from 'assert';
+import axios from 'axios';
 import { readFileSync } from 'fs';
+import http from 'http';
+import type { AddressInfo } from 'net';
 import { resolve } from 'path';
 import { getServiceOptions } from '@feathersjs/feathers';
 
 import { app } from '../src/app';
-import { documentedServices } from '../src/apidocs/registry';
+import { documentedRoutes, documentedServices } from '../src/apidocs/registry';
 import { buildOpenApi, docProblems, hiddenFields } from '../src/apidocs/openapi';
 import { API_DOCS_DIR, generateApiDocs } from '../src/scripts/apidocs';
 
@@ -128,6 +131,64 @@ describe('API reference (docs/api)', () => {
 			assert.strictEqual(spec.paths['/oauth/{provider}'].get.responses['303'].headers.Location.schema.type, 'string');
 			assert.strictEqual(spec.paths['/oauth/{provider}'].get.responses['303'].content, undefined);
 			assert.deepStrictEqual(spec.paths['/bot-verify'].post.responses['201'].content['application/json'].schema, { type: 'array', items: { $ref: '#/components/schemas/BotVerdict' } });
+		});
+	});
+
+	describe('plain pages', () => {
+		const build = (routes = documentedRoutes) => buildOpenApi({ intro: '', version: 'test', services: documentedServices, referenced: [], routes });
+		const pages = documentedRoutes.flatMap((group) => group.routes);
+
+		it('puts the pages at the root of the host, after the tag they name, and changes nothing else', async () => {
+			const spec = await build();
+			const without = await build([]);
+
+			for (const page of pages) {
+				const entry = spec.paths[page.path];
+
+				assert.deepStrictEqual(entry.servers.map((server: { url: string }) => server.url), [ 'https://{host}', 'https://{host}/mgmt' ], page.path);
+				assert.deepStrictEqual(entry.get.security, [], page.path);
+				assert.ok(!(page.path in without.paths), page.path);
+			}
+			for (const group of documentedRoutes) {
+				const names = spec.tags.map((tag: { name: string }) => tag.name);
+
+				assert.strictEqual(names.indexOf(group.title), names.indexOf(group.after) + 1, group.title);
+			}
+			for (const path of pages.map((page) => page.path)) delete spec.paths[path];
+			spec.tags = spec.tags.filter((tag: { name: string }) => !documentedRoutes.some((group) => group.title === tag.name));
+			assert.deepStrictEqual(spec, without);
+		});
+
+		it('refuses a group placed after a tag that does not exist, and a page documented twice', async () => {
+			const group = documentedRoutes[0];
+
+			await assert.rejects(build([ { ...group, after: 'No such service' } ]), /no tag "No such service"/);
+			await assert.rejects(build([ group, { ...group, title: 'Again' } ]), /documented twice/);
+		});
+
+		describe('answers as documented', () => {
+			let server: http.Server;
+			let base: string;
+
+			before(async () => {
+				server = http.createServer(app.callback());
+				await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+				base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+			});
+
+			after(() => new Promise<void>((done) => server.close(() => done())));
+
+			// Without a query each page gives one of its documented answers, with the documented
+			// media type; the behaviour itself is tested in test/auth/.
+			for (const page of pages) {
+				it(`${page.path}: is served, without a token, with a documented status and type`, async () => {
+					const { status, headers } = await axios.get(`${base}${page.path}`, { maxRedirects: 0, validateStatus: () => true });
+					const answer = page.responses.find((response) => response.status === status);
+
+					assert.ok(answer, `${page.path} answered ${status}`);
+					if (answer.type) assert.ok(String(headers['content-type']).startsWith(answer.type), `${page.path}: ${headers['content-type']}`);
+				});
+			}
 		});
 	});
 

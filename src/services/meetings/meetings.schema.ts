@@ -14,14 +14,19 @@ export { RRULE_PATTERN };
 
 export const MeetingStatus = StringEnum([ 'CONFIRMED', 'CANCELLED' ]);
 
+// The title column is a VARCHAR(255). Every invitation and cancellation carries the description
+// in its ICS, text and HTML bodies.
+export const MEETING_TITLE_MAX_LENGTH = 255;
+export const MEETING_DESCRIPTION_MAX_LENGTH = 10000;
+
 export const meetingSchema = Type.Object(
 	{
 		id: Type.Integer({ description: 'Id of the meeting, assigned by the server.' }),
 		roomId: Type.Integer({ description: 'The room the meeting takes place in. A patch can move the meeting to another room the caller manages.' }),
 		tenantId: Type.Integer({ description: 'The tenant, taken from the user who creates the meeting.' }),
 		organizerId: Type.Integer({ description: 'The user who created the meeting. Set by the server.' }),
-		title: Type.String({ description: 'Title, shown in the invitation and in the list of upcoming meetings.' }),
-		description: Type.Optional(Type.String({ description: 'Text of the invitation.' })),
+		title: Type.String({ maxLength: MEETING_TITLE_MAX_LENGTH, description: 'Title, shown in the invitation and in the list of upcoming meetings.' }),
+		description: Type.Optional(Type.String({ maxLength: MEETING_DESCRIPTION_MAX_LENGTH, description: 'Text of the invitation.' })),
 		startsAt: Type.Number({ minimum: MEETING_TIME_MIN, maximum: MEETING_TIME_MAX, description: 'Start, in milliseconds since 1970-01-01 UTC, between the years 2000 and 2100. For a recurring meeting, the start of the first occurrence.' }),
 		endsAt: Type.Number({ minimum: MEETING_TIME_MIN, maximum: MEETING_TIME_MAX, description: 'End, in milliseconds since 1970-01-01 UTC; with `startsAt` it gives the length of every occurrence. The server does not check that it is after `startsAt`.' }),
 		timezone: Type.String({ description: 'The time zone the meeting is planned in (IANA name, for example `Europe/Oslo`). Occurrences of a recurring meeting follow it.' }),

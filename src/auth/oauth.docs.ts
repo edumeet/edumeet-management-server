@@ -48,8 +48,8 @@ export const oauthDocs: ServiceDoc = {
 		'Every answer is a redirect (303), also the refusals: those go to `/auth/callback?error=<message>`, which shows',
 		'the message.',
 		'',
-		'`/auth/callback` is at the root of the host, not under the API\'s `/mgmt`: the redirects name it that way, and',
-		'edumeet-docker\'s proxy passes it to the management server.'
+		'The redirects name `/auth/callback` at the root of the host, not under the API\'s `/mgmt`; edumeet-docker\'s proxy',
+		'passes it to the management server (see "Sign-in and sign-out pages").'
 	].join('\n'),
 	schemas: { query: oauthStartQuerySchema },
 	methodDocs: {

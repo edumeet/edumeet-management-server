@@ -1,4 +1,5 @@
 import nodemailer, { Transporter } from 'nodemailer';
+import addressparser from 'nodemailer/lib/addressparser';
 import { createHash } from 'crypto';
 import type { Application } from '../declarations';
 import type { Meeting } from '../services/meetings/meetings.schema';
@@ -61,13 +62,12 @@ const getTransporter = (app: Application, tenantConfig: TenantInviteConfig): Tra
 	// dispatcher for minutes. Values are generous vs. the 10s tester bounds — real
 	// send operations with large recipient lists can legitimately take longer.
 	//
-	// Pool + rate limit: the dispatcher fires sendInviteEmail for every attendee via
-	// Promise.all. Without pooling that's N simultaneous SMTP connections + a burst of
-	// N messages, which trips provider caps (Gandi etc.) on a large meeting. Pooling
-	// funnels everything through a single connection; rateLimit/rateDelta cap the send
-	// rate; nodemailer queues the rest internally, so the dispatcher's Promise.all keeps
-	// working unchanged. This smooths bursts — it does NOT protect against per-day caps
-	// (that would need a persistent cross-hour queue).
+	// Pool + rate limit: the dispatcher hands over a few messages per mailbox at a time
+	// (sendThroughMailbox). Without pooling each would still open its own SMTP connection,
+	// which trips provider caps (Gandi etc.) on a large meeting. Pooling funnels everything
+	// through a single connection; rateLimit/rateDelta cap the send rate. This smooths
+	// bursts — it does NOT protect against per-day caps (that would need a persistent
+	// cross-hour queue).
 	const transporter = nodemailer.createTransport({
 		host: tenantConfig.smtpHost,
 		port: tenantConfig.smtpPort,
@@ -125,6 +125,15 @@ export const reconcileSenders = (app: Application, configs: TenantInviteConfig[]
 
 export const closeAllSenders = (): void => {
 	for (const key of [ ...senderCache.keys() ]) closeSender(key);
+};
+
+// A sender address saved as "Name <address>" was sent from its address before, so it still is.
+const bareAddress = (value: string): string => {
+	for (const entry of addressparser(value)) {
+		if ('address' in entry && entry.address) return entry.address;
+	}
+
+	return value;
 };
 
 export const buildRoomUrl = (host: string, roomName: string, meetingToken?: string): string => {
@@ -245,9 +254,13 @@ export const sendInviteEmail = async (app: Application, opts: SendOptions): Prom
 		// understand, so the HTML alternative is what most webmail and phone users see.
 		const html = method === 'REQUEST' ? template.htmlRequest(ctx) : template.htmlCancel(ctx);
 
+		const attendeeName = attendee.name?.trim() ?? '';
+
+		// Name and address apart: nodemailer parses a string as an address list, so a quote or a
+		// comma in a name would add or replace mailboxes.
 		await transporter.sendMail({
-			from: `"${fromDisplay}" <${tenantConfig.organizerAddress}>`,
-			to: attendee.name ? `"${attendee.name}" <${attendee.email}>` : attendee.email,
+			from: { name: fromDisplay, address: bareAddress(tenantConfig.organizerAddress) },
+			to: { name: attendeeName.toLowerCase() === attendee.email.toLowerCase() ? '' : attendeeName, address: attendee.email },
 			subject,
 			text,
 			html,

@@ -127,3 +127,38 @@ export interface ServiceDoc {
 	resolverSample?: Record<string, unknown>;
 	methodDocs: Partial<Record<ServiceMethod, MethodDoc>>;
 }
+
+/** An answer of a plain route: an HTML page or a redirect, not JSON. */
+export interface RouteResponse {
+	status: number;
+	description: string;
+
+	/** The media type of the body; leave it out when there is none to speak of (a redirect). */
+	type?: 'text/html' | 'text/plain';
+
+	/** What the Location header of a redirect holds. */
+	location?: string;
+}
+
+/**
+ * A page of the server that is not a Feathers service, served at the root of the host (not
+ * under /mgmt): the browser opens it during sign-in and sign-out.
+ */
+export interface RouteDoc {
+	path: string;
+	summary: string;
+	description?: string;
+	query?: TSchema;
+
+	/** What a request without a token may do; the four callers get the same. */
+	anonymous: string;
+	responses: RouteResponse[];
+}
+
+/** Routes shown under one tag, placed after the tag of the given service title. */
+export interface RouteGroup {
+	title: string;
+	description: string;
+	after: string;
+	routes: RouteDoc[];
+}
