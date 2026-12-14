@@ -76,12 +76,13 @@ export const defaultDocs: ServiceDoc = {
 		patch: {
 			summary: 'Change a tenant\'s defaults',
 			description: [
-				'Changes the fields that are sent. Do not send `id`, `tenantId` or `defaultRole`: `defaultRole` is read only,',
-				'set `defaultRoleId` instead.',
+				'Changes the fields that are sent. `id` and `defaultRole` are refused: `defaultRole` is read only, set',
+				'`defaultRoleId` instead. `tenantId` may be sent only with the entry\'s own tenant (the admin UI sends it back);',
+				'the defaults of a tenant cannot be moved to another tenant.',
 				'',
 				'For a tenant admin some fields are kept as they are, without an error (the admin UI sends the whole entry back):',
 				'`numberLimit`, every `…Lock` field, every setting whose lock is set, and `managerManagedRoomNumberLimit` once',
-				'it has a value.'
+				'it has a value. When nothing else is left, the entry is returned unchanged.'
 			].join('\n'),
 			access: {
 				superAdmin: 'Any field of any tenant\'s entry.',
@@ -90,7 +91,7 @@ export const defaultDocs: ServiceDoc = {
 				user: 'None.'
 			},
 			errors: [
-				{ status: 400, when: 'The body does not match the schema.' },
+				{ status: 400, when: 'The body does not match the schema (also when it holds `id` or `defaultRole`), or `tenantId` is not the entry\'s tenant.' },
 				notAuthenticated,
 				{
 					status: 403,

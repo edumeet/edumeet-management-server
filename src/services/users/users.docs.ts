@@ -43,7 +43,8 @@ export const userDocs: ServiceDoc = {
 			description: [
 				'For everyone but super admins the list holds only users of their own tenant, whatever the query asks for.',
 				'Users who are not admins can filter `email` only by the exact address (no `$like`, `$in`, `$ne` or sorting',
-				'by it). Finding a user that way allows storing them in `resolvedUsers` for the next ten minutes.'
+				'by it), and cannot filter or sort by `ssoId` at all. Finding a user by e-mail allows storing them in',
+				'`resolvedUsers` for the next ten minutes.'
 			].join('\n'),
 			access: {
 				superAdmin: 'All users.',
@@ -52,7 +53,7 @@ export const userDocs: ServiceDoc = {
 				user: 'The users of their tenant; names and e-mail addresses as described above.'
 			},
 			errors: [
-				{ status: 400, when: 'The query does not match the schema, or a user who is not an admin filtered `email` other than by the exact address.' },
+				{ status: 400, when: 'The query does not match the schema, or a user who is not an admin filtered `email` other than by the exact address, or filtered or sorted by `ssoId`.' },
 				notAuthenticated
 			]
 		},
@@ -64,7 +65,11 @@ export const userDocs: ServiceDoc = {
 				roomOwner: 'Users of their tenant; names and e-mail addresses as described above.',
 				user: 'Users of their tenant; names and e-mail addresses as described above.'
 			},
-			errors: [ notAuthenticated, { status: 404, when: 'No such user, or one of another tenant.' } ]
+			errors: [
+				{ status: 400, when: 'A user who is not an admin added a query on `email` other than the exact address, or on `ssoId`.' },
+				notAuthenticated,
+				{ status: 404, when: 'No such user, or one of another tenant.' }
+			]
 		},
 		create: {
 			summary: 'Create a user',

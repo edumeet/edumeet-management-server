@@ -20,7 +20,7 @@ import { defaultPath, defaultMethods } from './defaults.shared';
 import { iff } from 'feathers-hooks-common';
 import { notSuperAdmin } from '../../hooks/notSuperAdmin';
 import { notInSameTenantByContextId } from '../../hooks/notSameTenant';
-import { stripLocks, tenantDefault } from '../../hooks/tenantDefault';
+import { emptyPatchKeepsEntry, stripLocks, tenantDefault, tenantIdUnchanged } from '../../hooks/tenantDefault';
 import { isTenantAdmin } from '../../hooks/isTenantAdmin';
 import { adminOnly } from '../../hooks/adminOnly';
 import { normalizeDefaults } from '../../hooks/normalizeDefaults';
@@ -67,11 +67,13 @@ export const defaults = (app: Application) => {
 				// Verify the *record's* tenant matches the user's, not just the body's
 				// tenantId — otherwise a tenant admin can patch another tenant's row by id.
 				iff(notSuperAdmin(), notInSameTenantByContextId),
+				tenantIdUnchanged,
 				iff(notSuperAdmin(), tenantDefault),
 				normalizeDefaults,
 				schemaHooks.validateData(defaultPatchValidator),
 				iff(notSuperAdmin(), referencesInCallerTenant([ 'defaultRoleId' ])),
-				schemaHooks.resolveData(defaultPatchResolver) ],
+				schemaHooks.resolveData(defaultPatchResolver),
+				emptyPatchKeepsEntry ],
 			remove: [
 				iff(notSuperAdmin(), adminOnly),
 				// currently locked for super admin only

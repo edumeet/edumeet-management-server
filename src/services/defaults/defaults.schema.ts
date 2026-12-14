@@ -102,9 +102,11 @@ export const defaultDataResolver = resolve<Default, HookContext>({
 	}
 });
 
-// Schema for updating existing entries
-export const defaultPatchSchema = Type.Partial(defaultSchema, {
-	$id: 'DefaultsPatch'
+// Schema for updating existing entries. `id` is the entry's, and `defaultRole` is read only
+// (set `defaultRoleId`); neither is a column a patch can write, so both are refused.
+export const defaultPatchSchema = Type.Partial(Type.Omit(defaultSchema, [ 'id', 'defaultRole' ]), {
+	$id: 'DefaultsPatch',
+	additionalProperties: false
 });
 export type DefaultPatch = Static<typeof defaultPatchSchema>
 export const defaultPatchValidator = getValidator(defaultPatchSchema, dataValidator);
