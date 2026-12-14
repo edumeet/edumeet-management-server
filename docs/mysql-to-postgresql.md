@@ -98,15 +98,38 @@ Keep the backup of MySQL or MariaDB until you are sure everything works.
 
 ## What changes after the move
 
-**E-mail addresses are compared with case.** MySQL and MariaDB compare text without case by
-default, PostgreSQL with case. The management server looks accounts up by the exact address
-(sign-in with a password, `yarn set-password`, meeting attendees and their replies), so an
-address typed or sent in another spelling than the stored one no longer matches. Before the
-move, list the addresses that are not in lower case and correct them, or tell those users:
+**E-mail addresses of accounts are compared with case.** MySQL and MariaDB compare text
+without case by default, PostgreSQL with case. Where the management server looks an account
+up by its stored address, an address in another spelling than the stored one no longer
+matches:
+
+- sign-in with a password;
+- `yarn set-password`;
+- adding a person by address in the admin pages: room owners, user roles of a room, and a
+  meeting attendee who has an account;
+- sign-in through an identity provider when the account is found by its address instead of
+  the provider's id for the person, which happens after that id has changed. If the provider
+  sends another spelling, no account is found and a second one is created.
+
+Meeting attendees and their replies are not affected: they are stored and compared in lower
+case on both databases.
+
+Before the move, list the addresses that are not in lower case and correct them, or tell
+those users:
 
 ```sql
 select id, email from users where cast(email as binary) <> cast(lower(email) as binary);
 ```
+
+After the move, the same list on PostgreSQL:
+
+```sql
+select id, email from users where email <> lower(email);
+```
+
+Correcting the address lasts for password accounts. An account of an identity provider gets
+the provider's spelling back at each sign-in; it is found by the provider's id, so that does
+no harm.
 
 ## If the copy stops
 
