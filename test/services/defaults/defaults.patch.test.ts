@@ -84,4 +84,16 @@ describe('defaults patch', () => {
 		assert.strictEqual(Number(result.numberLimit), 5);
 		assert.strictEqual(Number((await stored()).numberLimit), 5);
 	});
+
+	it('lets a tenant admin set managerManagedRoomNumberLimit only while it is not set', async () => {
+		await patch({ managerManagedRoomNumberLimit: 4 }, tenantAdmin());
+		assert.strictEqual(Number((await stored()).managerManagedRoomNumberLimit), 4);
+
+		await patch({ managerManagedRoomNumberLimit: 9 }, tenantAdmin());
+		assert.strictEqual(Number((await stored()).managerManagedRoomNumberLimit), 4);
+
+		await patch({ managerManagedRoomNumberLimit: 0 }, superAdmin);
+		await patch({ managerManagedRoomNumberLimit: 9 }, tenantAdmin());
+		assert.strictEqual(Number((await stored()).managerManagedRoomNumberLimit), 0);
+	});
 });

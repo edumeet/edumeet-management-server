@@ -30,7 +30,9 @@ export const tenantDefault = async (context: HookContext): Promise<void> => {
 
 		stripLocks(context);
 
-		if (item['managerManagedRoomNumberLimit'] && typeof item['managerManagedRoomNumberLimit'] == 'string') {
+		// Once set, only a super admin changes it. The bigint reads back as a string on PostgreSQL
+		// and as a number on MySQL, so it is kept whatever its type, 0 included.
+		if (item['managerManagedRoomNumberLimit'] != null) {
 			context.data['managerManagedRoomNumberLimit'] = parseInt(String(item['managerManagedRoomNumberLimit']));
 		}
 		if (context.data['managerManagedRoomNumberLimit']==null) {
