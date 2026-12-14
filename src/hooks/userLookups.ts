@@ -44,13 +44,17 @@ const emailOnlyExact = (query: unknown): boolean => {
 	const { email, $sort, $or, $and } = query as Record<string, unknown>;
 
 	if (email !== undefined && typeof email !== 'string') return false;
-	if (typeof $sort === 'object' && $sort !== null && 'email' in $sort) return false;
+	// ssoId is hidden from these callers, but a condition on it still decides whether a row
+	// comes back: ranges would spell it out a character at a time, an exact value confirm a
+	// guess. So no condition on it at all, and no sorting by it.
+	if ('ssoId' in (query as object)) return false;
+	if (typeof $sort === 'object' && $sort !== null && ('email' in $sort || 'ssoId' in $sort)) return false;
 
 	return [ $or, $and ].every((list) => list === undefined || (Array.isArray(list) && list.every(emailOnlyExact)));
 };
 
 // users before hook: comparison operators or sorting on e-mail would let someone narrow
-// down addresses they do not know, one query at a time.
+// down addresses they do not know, one query at a time; the same holds for ssoId.
 export const exactEmailQueriesOnly = async (context: HookContext): Promise<HookContext> => {
 	if (!context.params.provider || canSeeAllUsers(context)) return context;
 

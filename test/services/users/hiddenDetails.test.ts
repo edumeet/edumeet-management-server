@@ -9,6 +9,7 @@ const internal = { provider: undefined, query: {} };
 describe('hidden user details', () => {
 	const stamp = `hidden-${Date.now()}`;
 	const targetEmail = `${stamp}-target@example.edu`;
+	const targetSsoId = `${stamp}-target-sub`;
 	let tenant: number;
 	let member: number;
 	let target: number;
@@ -25,7 +26,7 @@ describe('hidden user details', () => {
 	before(async () => {
 		tenant = Number((await svc('tenants').create({ name: stamp, description: 'hidden', hideUserDetails: true }, internal)).id);
 		member = Number((await svc('users').create({ email: `${stamp}-member@example.edu`, password: 'Pw-for-tests-1', tenantId: tenant }, internal)).id);
-		target = Number((await svc('users').create({ email: targetEmail, name: 'Target Person', password: 'Pw-for-tests-1', tenantId: tenant }, internal)).id);
+		target = Number((await svc('users').create({ email: targetEmail, name: 'Target Person', password: 'Pw-for-tests-1', tenantId: tenant, ssoId: targetSsoId }, internal)).id);
 	});
 
 	after(async () => {
@@ -48,6 +49,32 @@ describe('hidden user details', () => {
 	it('cannot be narrowed down with comparisons or sorting on e-mail', async () => {
 		await assert.rejects(svc('users').find({ ...as(member), query: { email: { $gt: '' } } }), /exact e-mail address/);
 		await assert.rejects(svc('users').find({ ...as(member), query: { $sort: { email: 1 } } }), /exact e-mail address/);
+	});
+
+	it('do not give away the ssoId through conditions or sorting on it', async () => {
+		for (const query of [
+			{ id: target, ssoId: { $gt: 'h' } },
+			{ id: target, ssoId: { $lt: 'i' } },
+			{ id: target, ssoId: targetSsoId },
+			{ id: target, ssoId: { $in: [ targetSsoId ] } },
+			{ $sort: { ssoId: 1 } },
+			{ $or: [ { id: target, ssoId: { $gte: 'h' } } ] },
+			{ $and: [ { tenantId: tenant }, { ssoId: { $ne: 'x' } } ] },
+		]) {
+			await assert.rejects(svc('users').find({ ...as(member), query }), /exact e-mail address/, JSON.stringify(query));
+		}
+
+		await assert.rejects(svc('users').get(target, { ...as(member), query: { ssoId: { $gt: 'h' } } }), /exact e-mail address/);
+	});
+
+	it('leave the ssoId searchable for tenant admins and internal calls', async () => {
+		const byAdmin = await svc('users').find({ ...as(member, { tenantAdmin: true }), query: { ssoId: targetSsoId } });
+
+		assert.deepStrictEqual(byAdmin.data.map((u: { id: unknown }) => Number(u.id)), [ target ]);
+
+		const byServer = await svc('users').find({ ...internal, query: { ssoId: targetSsoId }, paginate: false });
+
+		assert.deepStrictEqual(byServer.map((u: { id: unknown }) => Number(u.id)), [ target ]);
 	});
 
 	it('are revealed after finding the user by the exact address', async () => {

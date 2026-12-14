@@ -37,8 +37,22 @@ describe('looking up users by e-mail', () => {
 		}
 	});
 
+	it('refuses every condition on ssoId and sorting by it for a member', async () => {
+		for (const query of [
+			{ ssoId: 'abc' },
+			{ ssoId: { $gt: 'a' } },
+			{ id: 3, ssoId: { $lte: 'm' } },
+			{ $sort: { ssoId: -1 } },
+			{ $or: [ { id: 3 }, { ssoId: { $lt: 'm' } } ] },
+			{ $and: [ { tenantId: 1 }, { $or: [ { ssoId: { $nin: [ 'x' ] } } ] } ] },
+		]) {
+			await assert.rejects(exactEmailQueriesOnly(withQuery(member, query)), /exact e-mail address/, JSON.stringify(query));
+		}
+	});
+
 	it('leaves admins and internal calls alone', async () => {
 		await exactEmailQueriesOnly(withQuery(admin, { email: { $gt: 'a' } }));
+		await exactEmailQueriesOnly(withQuery(admin, { ssoId: { $gt: 'a' }, $sort: { ssoId: 1 } }));
 
 		const internal = withQuery(member, { email: { $gt: 'a' } });
 
