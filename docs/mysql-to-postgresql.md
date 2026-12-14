@@ -15,7 +15,9 @@ MariaDB: the copy needs the same management server version on both sides.
   stored as JSON (user roles, media node regions) become PostgreSQL lists, and each id
   sequence continues after the highest copied id.
 - It commits only when every table has as many rows in PostgreSQL as in MySQL or MariaDB.
-  If anything fails, nothing is copied and the tables stay empty.
+  If anything fails, nothing is copied: the database then holds only what a new installation
+  has (the tables, the default admin account and the permissions). Do not point a management
+  server at it; drop the database and create it again before the next try.
 
 Stored passwords of users and the encrypted invitation and bot provider secrets are copied
 as they are. Keep `invites.encryptionKey`, `bots.encryptionKey` and the rest of the
@@ -67,7 +69,10 @@ runs:
    yarn db:mysql-to-postgres
    ```
    In a container, start a one-off container of the management server image without its
-   entrypoint (it would migrate and start the server):
+   entrypoint (it would migrate and start the server). An edumeet-docker installation uses
+   this form: its compose file adds a migration of its own (the admin password) that a
+   checkout of the management server does not have, so a copy from a checkout stops with
+   "not on the same migrations":
    ```
    docker compose run --rm --no-deps --entrypoint "" edumeet-management-server yarn db:mysql-to-postgres
    ```
@@ -91,15 +96,28 @@ runs:
 
 Keep the backup of MySQL or MariaDB until you are sure everything works.
 
+## What changes after the move
+
+**E-mail addresses are compared with case.** MySQL and MariaDB compare text without case by
+default, PostgreSQL with case. The management server looks accounts up by the exact address
+(sign-in with a password, `yarn set-password`, meeting attendees and their replies), so an
+address typed or sent in another spelling than the stored one no longer matches. Before the
+move, list the addresses that are not in lower case and correct them, or tell those users:
+
+```sql
+select id, email from users where cast(email as binary) <> cast(lower(email) as binary);
+```
+
 ## If the copy stops
 
 The copy prints why. Common reasons:
 
 - **"The PostgreSQL database is not empty"**: give a new database, or drop and create the
-  database again (also after a failed copy, which leaves the empty tables behind).
+  database again (also after a failed copy, which leaves what a new installation has behind).
 - **"not on the same migrations"**: the MySQL or MariaDB database is older than the
   management server. Start the server once on it (it migrates at startup) or run
-  `yarn migrate`, then copy again.
+  `yarn migrate`, then copy again. With edumeet-docker, run the copy in the container
+  (step 4): the database has a migration that only the container has.
 - **An error on a row**: a value does not fit PostgreSQL, for example user roles that are not
   a JSON list, or a text with a NUL character. The message names the table, the column and the
   row's id. Correct that row in MySQL or MariaDB, then copy again into a new database.
