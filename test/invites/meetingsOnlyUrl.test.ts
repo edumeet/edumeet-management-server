@@ -93,14 +93,14 @@ const fakeApp = (): Application => ({
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 }) as any as Application;
 
-const send = async (meetingsOnly: boolean | undefined, method: 'REQUEST' | 'CANCEL' = 'REQUEST'): Promise<SentMail> => {
+const send = async (meetingsOnly: boolean | undefined, method: 'REQUEST' | 'CANCEL' = 'REQUEST', roomName = 'board'): Promise<SentMail> => {
 	await sendInviteEmail(fakeApp(), {
 		method,
 		meeting: meeting(),
 		attendee: attendee(),
 		allAttendees: [ attendee() ],
 		tenantConfig: cfg(),
-		roomName: 'board',
+		roomName,
 		meetingsOnly
 	});
 	assert.strictEqual(sent.length, 1);
@@ -130,6 +130,24 @@ describe('invite link for a meetings-only room', () => {
 
 	it('url-encodes the token rather than trusting it', () => {
 		assert.strictEqual(buildRoomUrl('h', 'r', 'a&b=c'), 'https://h/r?meetingToken=a%26b%3Dc');
+	});
+
+	it('url-encodes the room name, so the link does not end at a space', () => {
+		assert.strictEqual(buildRoomUrl('h', 'ndai - audyty'), 'https://h/ndai%20-%20audyty');
+		assert.strictEqual(buildRoomUrl('h', 'berlińska', TOKEN), `https://h/berli%C5%84ska?meetingToken=${TOKEN}`);
+		assert.strictEqual(buildRoomUrl('h', '/other.example'), 'https://h/%2Fother.example');
+		assert.strictEqual(buildRoomUrl('h', 'a?b#c'), 'https://h/a%3Fb%23c');
+	});
+
+	it('sends the whole room name in LOCATION, the plain body and the HTML button when it has spaces', async () => {
+		const url = `https://meet.example.edu/ndai%20-%20audyty?meetingToken=${TOKEN}`;
+		const mail = await send(true, 'REQUEST', 'ndai - audyty');
+		const ics = mail.icalEvent.content.replace(/\r\n[ \t]/g, '');
+
+		assert.ok(ics.includes(`LOCATION:${url}\r\n`), ics);
+		assert.ok(mail.text.includes(url), mail.text);
+		assert.ok(mail.html.includes(`href="${url}"`), mail.html);
+		assert.ok(!mail.text.includes('ndai - audyty'), mail.text);
 	});
 
 	it('carries the token in LOCATION, the plain body and the HTML button when the room is meetings only', async () => {
