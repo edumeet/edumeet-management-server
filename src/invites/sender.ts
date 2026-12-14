@@ -137,7 +137,7 @@ const bareAddress = (value: string): string => {
 };
 
 export const buildRoomUrl = (host: string, roomName: string, meetingToken?: string): string => {
-	const base = `https://${host}/${roomName}`;
+	const base = `https://${host}/${encodeURIComponent(roomName)}`;
 
 	return meetingToken ? `${base}?meetingToken=${encodeURIComponent(meetingToken)}` : base;
 };
