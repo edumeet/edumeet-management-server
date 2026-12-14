@@ -3,7 +3,7 @@ import type { Application, HookContext } from '../declarations';
 import type { Meeting } from '../services/meetings/meetings.schema';
 import type { MeetingAttendee } from '../services/meetingAttendees/meetingAttendees.schema';
 import type { TenantInviteConfig } from '../services/tenantInviteConfigs/tenantInviteConfigs.schema';
-import { mailboxKey, sendInviteEmail } from './sender';
+import { mailboxKey, sendInviteEmail, SendOptions } from './sender';
 import { isMeetingOver, MeetingWindow } from './meetingWindow';
 import { logger } from '../logger';
 
@@ -58,6 +58,14 @@ export const sendThroughMailbox = async <T>(key: string, task: () => Promise<T>)
 };
 
 export const sendQueueCount = (): number => sendQueues.size;
+
+// The request that removes a meeting or an attendee does not wait for its CANCELs: they queue
+// behind whatever the mailbox is already sending, which can take minutes on a shared mailbox.
+const queueInviteEmail = (app: Application, mailbox: string, opts: SendOptions): void => {
+	sendThroughMailbox(mailbox, () => sendInviteEmail(app, opts)).catch((err) => {
+		logger.error('[invites/dispatcher] queued invite mail failed:', err);
+	});
+};
 
 // How long to wait for additional events on the same meeting before dispatching.
 // 2s absorbs the client's create-meeting + create-attendees burst into one dispatch.
@@ -261,8 +269,8 @@ export const rescheduleRoomMeetings = async (app: Application, roomId: number | 
 	}
 };
 
-// before-hook on meetings.remove: capture attendees and send CANCEL before the DB row is gone.
-// Runs synchronously (not debounced) because the cascade-delete is about to wipe attendees.
+// before-hook on meetings.remove: reads what the CANCELs need before the cascade delete wipes the
+// attendees. Not debounced, as there is nothing left to read afterwards.
 export const beforeMeetingRemoveDispatch = async (context: HookContext): Promise<void> => {
 	if (!context.id) return;
 	try {
@@ -277,22 +285,23 @@ export const beforeMeetingRemoveDispatch = async (context: HookContext): Promise
 		const organizerUserName = await loadOrganizerUserName(context.app, meeting.organizerId);
 		const tenantName = await loadTenantName(context.app, meeting.tenantId);
 		const cancelled = { ...meeting, status: 'CANCELLED' as const };
+		const mailbox = mailboxKey(context.app, tenantConfig);
 
 		// Include the organizer in the cancellation too, so the event is removed from
 		// their own calendar (it only got there via the REQUEST email in the first place).
-		await Promise.all(
-			attendees.map((a) => sendInviteEmail(context.app, {
+		for (const attendee of attendees) {
+			queueInviteEmail(context.app, mailbox, {
 				method: 'CANCEL',
 				meeting: cancelled,
-				attendee: a,
+				attendee,
 				allAttendees: attendees,
 				tenantConfig,
 				roomName: room.name,
 				meetingsOnly: room.meetingsOnly,
 				organizerUserName,
 				tenantName
-			}))
-		);
+			});
+		}
 	} catch (err) {
 		logger.warn('[invites/dispatcher] beforeMeetingRemoveDispatch failed (continuing):', err);
 	}
@@ -322,7 +331,7 @@ export const registerMeetingEventHandlers = (app: Application): void => {
 		const meetingId = Number(attendee.meetingId);
 
 		try {
-			// CANCEL to the removed attendee goes out immediately — it's a direct action,
+			// CANCEL to the removed attendee is queued at once: it's a direct action,
 			// not part of a batched save, and the attendee row is already gone.
 			const meeting = await app.service('meetings').get(meetingId);
 			const tenantConfig = await loadTenantConfig(app, meeting.tenantId);
@@ -334,7 +343,7 @@ export const registerMeetingEventHandlers = (app: Application): void => {
 					const organizerUserName = await loadOrganizerUserName(app, meeting.organizerId);
 					const tenantName = await loadTenantName(app, meeting.tenantId);
 
-					await sendInviteEmail(app, {
+					queueInviteEmail(app, mailboxKey(app, tenantConfig), {
 						method: 'CANCEL',
 						meeting: { ...meeting, status: 'CANCELLED' as const },
 						attendee,

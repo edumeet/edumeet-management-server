@@ -19,8 +19,8 @@ const LOCALES = [
 ];
 
 interface Sent {
-	from: string;
-	to: string;
+	from: { name: string, address: string };
+	to: { name: string, address: string };
 	subject: string;
 	text: string;
 	html?: string;
@@ -170,11 +170,11 @@ describe('invite rendering across locales', () => {
 	it('names both the organizing user and the tenant in the From display', async () => {
 		await send({ locale: 'en' });
 
-		assert.ok(sent[0].from.includes('Alice Organizer'), sent[0].from);
-		assert.ok(sent[0].from.includes('Example University'), sent[0].from);
+		assert.ok(sent[0].from.name.includes('Alice Organizer'), sent[0].from.name);
+		assert.ok(sent[0].from.name.includes('Example University'), sent[0].from.name);
 		// the envelope stays on the mailbox that collects replies
-		assert.ok(sent[0].from.includes('<invitation@example.com>'), sent[0].from);
-		assert.ok(sent[0].to.includes('guest@example.org'), sent[0].to);
+		assert.strictEqual(sent[0].from.address, 'invitation@example.com');
+		assert.deepStrictEqual(sent[0].to, { name: 'Guest One', address: 'guest@example.org' });
 	});
 
 	it('builds the join url from the lowest-id FQDN, deterministically', async () => {

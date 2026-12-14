@@ -110,6 +110,34 @@ describe('poller lifecycle', () => {
 		assert.ok(connects >= 1, 'a rejected cycle must not end the poller, no later poll happened');
 	}).timeout(10000);
 
+	it('reads a message it leaves unread once, not on every cycle', async () => {
+		let fetches = 0;
+
+		imapModule.ImapFlow = class {
+			mailbox = { uidValidity: 1n };
+			on(): void { /* noop */ }
+			async connect(): Promise<void> { connects++; }
+			async getMailboxLock(): Promise<{ release: () => void }> { return { release: () => undefined }; }
+			async search(query: { seen?: boolean }): Promise<number[]> { return query.seen === false ? [ 1 ] : []; }
+			fetch(): AsyncGenerator<{ uid: number, source: Buffer }> {
+				return (async function *gen() {
+					fetches++;
+					yield { uid: 1, source: Buffer.from('Subject: hello\r\n\r\nnot a calendar message\r\n') };
+				})();
+			}
+			async messageFlagsAdd(): Promise<void> { /* noop */ }
+			async messageDelete(): Promise<void> { /* noop */ }
+			async logout(): Promise<void> { /* noop */ }
+		};
+
+		reconcilePollers(app({ intervalMs: REPEATING_MS }), [ cfg() ]);
+		await afterBoot(REPEATING_MS * 6);
+		stopAllPollers();
+
+		assert.ok(connects >= 3, `expected several cycles, got ${connects}`);
+		assert.strictEqual(fetches, 1);
+	}).timeout(10000);
+
 	it('stops polling once torn down', async () => {
 		reconcilePollers(app({ intervalMs: REPEATING_MS }), [ cfg() ]);
 		await afterBoot(REPEATING_MS * 4);
