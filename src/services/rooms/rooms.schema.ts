@@ -1,4 +1,5 @@
 // // For more information about this file see https://dove.feathersjs.com/guides/cli/service.schemas.html
+import { BadRequest } from '@feathersjs/errors';
 import { resolve, virtual } from '@feathersjs/schema';
 import { StringEnum, Type, getValidator, querySyntax } from '@feathersjs/typebox';
 import type { Static } from '@feathersjs/typebox';
@@ -19,7 +20,7 @@ const videoResolution = (description: string) => ({ ...StringEnum([ 'low', 'medi
 export const roomSchema = Type.Object(
 	{
 		id: Type.Integer({ description: 'Room id, assigned by the server.' }),
-		name: Type.String({ description: 'Room name, the last part of the meeting address. Stored in lower case (the room server treats names case-insensitively) and unique within the tenant. Cannot be changed after creation.' }),
+		name: Type.String({ description: 'Room name, the last part of the meeting address. Stored in lower case (the room server treats names case-insensitively) and without spaces at the start and the end, and unique within the tenant. A name that is empty without those spaces is refused. Cannot be changed after creation.' }),
 		description: Type.String({ description: 'Free-text description of the room.' }),
 		createdAt: Type.Number({ description: 'Creation time, in milliseconds since 1970-01-01 UTC. Set by the server.' }),
 		updatedAt: Type.Number({ description: 'Time of the last change, in milliseconds since 1970-01-01 UTC. Set by the server.' }),
@@ -165,9 +166,17 @@ export const roomDataSchema = Type.Intersect([
 
 export type RoomData = Static<typeof roomDataSchema>
 export const roomDataValidator = getValidator(roomDataSchema, dataValidator);
+const storedRoomName = (name: string): string => {
+	const stored = name.trim().toLowerCase();
+
+	if (!stored) throw new BadRequest('A room name cannot be empty');
+
+	return stored;
+};
+
 export const roomDataResolver = resolve<Room, HookContext>({
 	// on room-server rooms are case insensitive
-	name: async (value, room, context) => context.data.name.toLowerCase(),
+	name: async (value, room, context) => storedRoomName(context.data.name),
 	createdAt: async () => Date.now(),
 	updatedAt: async () => Date.now(),
 	creatorId: async (value, room, context) => context.params.user?.id,
@@ -205,7 +214,7 @@ export type RoomDataSuperAdmin = Static<typeof roomDataSuperAdminSchema>;
 export const roomDataSuperAdminValidator = getValidator(roomDataSuperAdminSchema, dataValidator);
 export const roomDataSuperAdminResolver = resolve<Room, HookContext>({
 	// same behavior as roomDataResolver
-	name: async (value, room, context) => context.data.name.toLowerCase(),
+	name: async (value, room, context) => storedRoomName(context.data.name),
 	createdAt: async () => Date.now(),
 	updatedAt: async () => Date.now(),
 	creatorId: async (value, room, context) => context.params.user?.id,

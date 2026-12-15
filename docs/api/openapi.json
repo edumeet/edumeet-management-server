@@ -2414,7 +2414,7 @@
 						"schema": {
 							"anyOf": [
 								{
-									"description": "Room name, the last part of the meeting address. Stored in lower case (the room server treats names case-insensitively) and unique within the tenant. Cannot be changed after creation.",
+									"description": "Room name, the last part of the meeting address. Stored in lower case (the room server treats names case-insensitively) and without spaces at the start and the end, and unique within the tenant. A name that is empty without those spaces is refused. Cannot be changed after creation.",
 									"type": "string"
 								},
 								{
@@ -2422,36 +2422,36 @@
 									"type": "object",
 									"properties": {
 										"$gt": {
-											"description": "Room name, the last part of the meeting address. Stored in lower case (the room server treats names case-insensitively) and unique within the tenant. Cannot be changed after creation.",
+											"description": "Room name, the last part of the meeting address. Stored in lower case (the room server treats names case-insensitively) and without spaces at the start and the end, and unique within the tenant. A name that is empty without those spaces is refused. Cannot be changed after creation.",
 											"type": "string"
 										},
 										"$gte": {
-											"description": "Room name, the last part of the meeting address. Stored in lower case (the room server treats names case-insensitively) and unique within the tenant. Cannot be changed after creation.",
+											"description": "Room name, the last part of the meeting address. Stored in lower case (the room server treats names case-insensitively) and without spaces at the start and the end, and unique within the tenant. A name that is empty without those spaces is refused. Cannot be changed after creation.",
 											"type": "string"
 										},
 										"$lt": {
-											"description": "Room name, the last part of the meeting address. Stored in lower case (the room server treats names case-insensitively) and unique within the tenant. Cannot be changed after creation.",
+											"description": "Room name, the last part of the meeting address. Stored in lower case (the room server treats names case-insensitively) and without spaces at the start and the end, and unique within the tenant. A name that is empty without those spaces is refused. Cannot be changed after creation.",
 											"type": "string"
 										},
 										"$lte": {
-											"description": "Room name, the last part of the meeting address. Stored in lower case (the room server treats names case-insensitively) and unique within the tenant. Cannot be changed after creation.",
+											"description": "Room name, the last part of the meeting address. Stored in lower case (the room server treats names case-insensitively) and without spaces at the start and the end, and unique within the tenant. A name that is empty without those spaces is refused. Cannot be changed after creation.",
 											"type": "string"
 										},
 										"$ne": {
-											"description": "Room name, the last part of the meeting address. Stored in lower case (the room server treats names case-insensitively) and unique within the tenant. Cannot be changed after creation.",
+											"description": "Room name, the last part of the meeting address. Stored in lower case (the room server treats names case-insensitively) and without spaces at the start and the end, and unique within the tenant. A name that is empty without those spaces is refused. Cannot be changed after creation.",
 											"type": "string"
 										},
 										"$in": {
 											"type": "array",
 											"items": {
-												"description": "Room name, the last part of the meeting address. Stored in lower case (the room server treats names case-insensitively) and unique within the tenant. Cannot be changed after creation.",
+												"description": "Room name, the last part of the meeting address. Stored in lower case (the room server treats names case-insensitively) and without spaces at the start and the end, and unique within the tenant. A name that is empty without those spaces is refused. Cannot be changed after creation.",
 												"type": "string"
 											}
 										},
 										"$nin": {
 											"type": "array",
 											"items": {
-												"description": "Room name, the last part of the meeting address. Stored in lower case (the room server treats names case-insensitively) and unique within the tenant. Cannot be changed after creation.",
+												"description": "Room name, the last part of the meeting address. Stored in lower case (the room server treats names case-insensitively) and without spaces at the start and the end, and unique within the tenant. A name that is empty without those spaces is refused. Cannot be changed after creation.",
 												"type": "string"
 											}
 										}
@@ -13903,7 +13903,7 @@
 						"type": "integer"
 					},
 					"name": {
-						"description": "Room name, the last part of the meeting address. Stored in lower case (the room server treats names case-insensitively) and unique within the tenant. Cannot be changed after creation.",
+						"description": "Room name, the last part of the meeting address. Stored in lower case (the room server treats names case-insensitively) and without spaces at the start and the end, and unique within the tenant. A name that is empty without those spaces is refused. Cannot be changed after creation.",
 						"type": "string"
 					},
 					"description": {
@@ -14129,7 +14129,7 @@
 				"type": "object",
 				"properties": {
 					"name": {
-						"description": "Room name, the last part of the meeting address. Stored in lower case (the room server treats names case-insensitively) and unique within the tenant. Cannot be changed after creation.",
+						"description": "Room name, the last part of the meeting address. Stored in lower case (the room server treats names case-insensitively) and without spaces at the start and the end, and unique within the tenant. A name that is empty without those spaces is refused. Cannot be changed after creation.",
 						"type": "string"
 					},
 					"description": {
@@ -14300,7 +14300,7 @@
 				"type": "object",
 				"properties": {
 					"name": {
-						"description": "Room name, the last part of the meeting address. Stored in lower case (the room server treats names case-insensitively) and unique within the tenant. Cannot be changed after creation.",
+						"description": "Room name, the last part of the meeting address. Stored in lower case (the room server treats names case-insensitively) and without spaces at the start and the end, and unique within the tenant. A name that is empty without those spaces is refused. Cannot be changed after creation.",
 						"type": "string"
 					},
 					"tenantId": {
