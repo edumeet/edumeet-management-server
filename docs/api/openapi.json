@@ -13724,6 +13724,23 @@
 						"description": "Set by a super admin: tenant admins cannot change `filesharingEnabledUnmanaged`.",
 						"type": "boolean"
 					},
+					"maxMeetingMinutesUnmanaged": {
+						"description": "Longest meeting in rooms that have no room entry (ad-hoc rooms), in minutes, counted from when the room opens. When the time is up, the room server ends the meeting; participants are warned one minute before. At most `1440` (24 hours). `0`: no limit. `null` or not set: the room server's own setting.",
+						"anyOf": [
+							{
+								"minimum": 0,
+								"maximum": 1440,
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"maxMeetingMinutesLock": {
+						"description": "Set by a super admin: tenant admins cannot change `maxMeetingMinutesUnmanaged`.",
+						"type": "boolean"
+					},
 					"tracker": {
 						"description": "WebTorrent tracker for file sharing in all the tenant's rooms. Not set: the room server's own setting.",
 						"type": "string"
@@ -13866,6 +13883,23 @@
 					},
 					"filesharingEnabledLock": {
 						"description": "Set by a super admin: tenant admins cannot change `filesharingEnabledUnmanaged`.",
+						"type": "boolean"
+					},
+					"maxMeetingMinutesUnmanaged": {
+						"description": "Longest meeting in rooms that have no room entry (ad-hoc rooms), in minutes, counted from when the room opens. When the time is up, the room server ends the meeting; participants are warned one minute before. At most `1440` (24 hours). `0`: no limit. `null` or not set: the room server's own setting.",
+						"anyOf": [
+							{
+								"minimum": 0,
+								"maximum": 1440,
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"maxMeetingMinutesLock": {
+						"description": "Set by a super admin: tenant admins cannot change `maxMeetingMinutesUnmanaged`.",
 						"type": "boolean"
 					},
 					"tracker": {

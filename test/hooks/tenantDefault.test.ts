@@ -18,7 +18,7 @@ const makeContext = (stored: Record<string, unknown>, data: Record<string, unkno
 
 const ALL_LOCKS = [
 	'disableUnmanagedLock', 'endToEndEncryptionLock', 'lockedLock', 'raiseHandEnabledLock', 'reactionsEnabledLock',
-	'localRecordingEnabledLock', 'chatEnabledLock', 'breakoutsEnabledLock', 'filesharingEnabledLock',
+	'localRecordingEnabledLock', 'chatEnabledLock', 'breakoutsEnabledLock', 'filesharingEnabledLock', 'maxMeetingMinutesLock',
 ];
 
 describe('tenantDefault hook', () => {
@@ -54,13 +54,26 @@ describe('tenantDefault hook', () => {
 		assert.strictEqual(context.data.chatEnabledUnmanaged, false);
 	});
 
+	it('pins a locked meeting time limit, also one that is not set', async () => {
+		const set = makeContext({ maxMeetingMinutesUnmanaged: 30, maxMeetingMinutesLock: 1 }, { maxMeetingMinutesUnmanaged: 0 });
+		const unset = makeContext({ maxMeetingMinutesUnmanaged: null, maxMeetingMinutesLock: true }, { maxMeetingMinutesUnmanaged: 45 });
+
+		await tenantDefault(set);
+		await tenantDefault(unset);
+
+		assert.strictEqual(set.data.maxMeetingMinutesUnmanaged, 30);
+		assert.strictEqual(unset.data.maxMeetingMinutesUnmanaged, null);
+	});
+
 	it('lets a tenant admin change what is not locked', async () => {
 		const context = makeContext(
 			{ endToEndEncryption: false, endToEndEncryptionLock: false, reactionsEnabledLock: false },
-			{ endToEndEncryption: true, reactionsEnabledUnmanaged: false, chatEnabledUnmanaged: true }
+			{ endToEndEncryption: true, reactionsEnabledUnmanaged: false, chatEnabledUnmanaged: true, maxMeetingMinutesUnmanaged: 20 }
 		);
 
 		await tenantDefault(context);
+
+		assert.strictEqual(context.data.maxMeetingMinutesUnmanaged, 20);
 
 		assert.strictEqual(context.data.endToEndEncryption, true);
 		assert.strictEqual(context.data.reactionsEnabledUnmanaged, false);

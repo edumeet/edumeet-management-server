@@ -96,4 +96,40 @@ describe('defaults patch', () => {
 		await patch({ managerManagedRoomNumberLimit: 9 }, tenantAdmin());
 		assert.strictEqual(Number((await stored()).managerManagedRoomNumberLimit), 0);
 	});
+
+	it('stores the meeting time limit of ad-hoc rooms, 0 and null included, and refuses what is not a minute count', async () => {
+		const limit = async () => (await stored()).maxMeetingMinutesUnmanaged ?? null;
+
+		await patch({ maxMeetingMinutesUnmanaged: 40 }, tenantAdmin());
+		assert.strictEqual(Number(await limit()), 40);
+
+		await patch({ maxMeetingMinutesUnmanaged: 1440 }, tenantAdmin());
+		assert.strictEqual(Number(await limit()), 1440);
+
+		await patch({ maxMeetingMinutesUnmanaged: 0 }, tenantAdmin());
+		assert.strictEqual(Number(await limit()), 0);
+
+		for (const bad of [ -1, 1.5, '30', 1441, true ]) {
+			await assert.rejects(patch({ maxMeetingMinutesUnmanaged: bad }, superAdmin), (e: { code?: number }) => e.code === 400, String(bad));
+		}
+		assert.strictEqual(Number(await limit()), 0);
+
+		await patch({ maxMeetingMinutesUnmanaged: null }, tenantAdmin());
+		assert.strictEqual(await limit(), null);
+	});
+
+	it('keeps a locked meeting time limit when a tenant admin changes or clears it', async () => {
+		await patch({ maxMeetingMinutesUnmanaged: 30, maxMeetingMinutesLock: true }, superAdmin);
+
+		for (const value of [ 0, 600, null ]) await patch({ maxMeetingMinutesUnmanaged: value, maxMeetingMinutesLock: false }, tenantAdmin());
+
+		const entry = await stored();
+
+		assert.strictEqual(Number(entry.maxMeetingMinutesUnmanaged), 30);
+		assert.ok(entry.maxMeetingMinutesLock);
+
+		await patch({ maxMeetingMinutesUnmanaged: null, maxMeetingMinutesLock: false }, superAdmin);
+		await patch({ maxMeetingMinutesUnmanaged: 15 }, tenantAdmin());
+		assert.strictEqual(Number((await stored()).maxMeetingMinutesUnmanaged), 15);
+	});
 });

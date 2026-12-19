@@ -69,6 +69,9 @@ export const tenantDefault = async (context: HookContext): Promise<void> => {
 		if (item['filesharingEnabledLock']) {
 			context.data['filesharingEnabledUnmanaged'] = Boolean(item['filesharingEnabledUnmanaged']);
 		}
+		if (item['maxMeetingMinutesLock']) {
+			context.data['maxMeetingMinutesUnmanaged'] = item['maxMeetingMinutesUnmanaged'] ?? null;
+		}
 		
 	}
 
