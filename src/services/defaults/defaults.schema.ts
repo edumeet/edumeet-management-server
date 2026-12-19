@@ -40,6 +40,8 @@ export const defaultSchema = Type.Object(
 		reactionsEnabledLock: Type.Optional(Type.Boolean({ description: 'Set by a super admin: tenant admins cannot change `reactionsEnabledUnmanaged`.' })),
 		breakoutsEnabledLock: Type.Optional(Type.Boolean({ description: 'Set by a super admin: tenant admins cannot change `breakoutsEnabledUnmanaged`.' })),
 		filesharingEnabledLock: Type.Optional(Type.Boolean({ description: 'Set by a super admin: tenant admins cannot change `filesharingEnabledUnmanaged`.' })),
+		maxMeetingMinutesUnmanaged: Type.Optional(Type.Union([ Type.Integer({ minimum: 0, maximum: 1440 }), Type.Null() ], { description: 'Longest meeting in rooms that have no room entry (ad-hoc rooms), in minutes, counted from when the room opens. When the time is up, the room server ends the meeting; participants are warned one minute before. At most `1440` (24 hours). `0`: no limit. `null` or not set: the room server\'s own setting.' })),
+		maxMeetingMinutesLock: Type.Optional(Type.Boolean({ description: 'Set by a super admin: tenant admins cannot change `maxMeetingMinutesUnmanaged`.' })),
 		
 		// room sensitive feature settings (override)
 		tracker: Type.Optional(Type.String({ description: 'WebTorrent tracker for file sharing in all the tenant\'s rooms. Not set: the room server\'s own setting.' })),
