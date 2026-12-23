@@ -73,7 +73,7 @@
 		"isomorphic-dompurify": "^2.36.0",
 		"knex": "^3.3.0",
 		"mysql": "^2.18.1",
-		"mysql2": "^3.24.5",
+		"mysql2": "~3.25.0",
 		"node-ical": "^0.26.1",
 		"nodemailer": "^10.2.1",
 		"pg": "^8.20.0",
