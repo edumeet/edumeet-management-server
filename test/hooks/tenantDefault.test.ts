@@ -19,6 +19,7 @@ const makeContext = (stored: Record<string, unknown>, data: Record<string, unkno
 const ALL_LOCKS = [
 	'disableUnmanagedLock', 'endToEndEncryptionLock', 'lockedLock', 'raiseHandEnabledLock', 'reactionsEnabledLock',
 	'localRecordingEnabledLock', 'chatEnabledLock', 'breakoutsEnabledLock', 'filesharingEnabledLock', 'maxMeetingMinutesLock',
+	'attendanceDaysLock',
 ];
 
 describe('tenantDefault hook', () => {
@@ -63,6 +64,17 @@ describe('tenantDefault hook', () => {
 
 		assert.strictEqual(set.data.maxMeetingMinutesUnmanaged, 30);
 		assert.strictEqual(unset.data.maxMeetingMinutesUnmanaged, null);
+	});
+
+	it('pins locked attendance days, also when they are not set', async () => {
+		const set = makeContext({ attendanceDays: 90, attendanceDaysLock: 1 }, { attendanceDays: null });
+		const unset = makeContext({ attendanceDays: null, attendanceDaysLock: true }, { attendanceDays: 180 });
+
+		await tenantDefault(set);
+		await tenantDefault(unset);
+
+		assert.strictEqual(set.data.attendanceDays, 90);
+		assert.strictEqual(unset.data.attendanceDays, null);
 	});
 
 	it('lets a tenant admin change what is not locked', async () => {

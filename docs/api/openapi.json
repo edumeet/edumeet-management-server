@@ -123,6 +123,14 @@
 			"description": "For the room servers: they report that a meeting's room is in use. The server notes the time with the\nmeeting (it is not part of the meeting's data). Not for other clients."
 		},
 		{
+			"name": "Attendance lists",
+			"description": "Who was in a meeting, and when. A room has one list per meeting: from the first person who joins until the last\none leaves. Lists are kept only when the tenant allows it (`attendanceDays` in `defaults`) and the room has\n`attendanceEnabled`, and are deleted at `expiresAt`. Rooms without a room entry (ad-hoc rooms) have none.\n\nThe owners of the room, the admins of its tenant and super admins can read its lists. Nobody can change or delete\none. An entry stays in its list when the account of the person is deleted."
+		},
+		{
+			"name": "Attendance reports",
+			"description": "For the room servers: they report who joins and leaves a meeting, for the room's attendance lists\n(`attendanceLists`). Not for other clients."
+		},
+		{
 			"name": "Invitation server status",
 			"description": "Whether the server configuration has what invitations by mail need. The admin UI uses it to warn tenant\nadmins before they set up invitations. It tells only whether each setting is there, never its value."
 		},
@@ -11633,6 +11641,252 @@
 				}
 			}
 		},
+		"/attendanceLists": {
+			"get": {
+				"tags": [
+					"Attendance lists"
+				],
+				"operationId": "attendanceLists.find",
+				"summary": "List a room's attendance lists",
+				"x-feathers-method": "find",
+				"x-access": {
+					"superAdmin": "All rooms.",
+					"tenantAdmin": "The rooms of their tenant.",
+					"roomOwner": "The rooms they own.",
+					"user": "None."
+				},
+				"description": "The newest first, without the people. The query must name the room.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | All rooms. |\n| Tenant admin or owner | The rooms of their tenant. |\n| Room owner | The rooms they own. |\n| Other user of the tenant | None. |",
+				"parameters": [
+					{
+						"name": "roomId",
+						"in": "query",
+						"required": true,
+						"schema": {
+							"minimum": 1,
+							"description": "The room whose lists are wanted. Required.",
+							"type": "integer"
+						}
+					},
+					{
+						"name": "$limit",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"minimum": 0,
+							"description": "The most lists to return.",
+							"type": "integer"
+						},
+						"description": "Page size. Default and maximum depend on the server configuration."
+					},
+					{
+						"name": "$skip",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"minimum": 0,
+							"description": "How many lists to skip.",
+							"type": "integer"
+						},
+						"description": "Number of entries to skip."
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "One page of entries.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"description": "One page of results. `$limit` and `$skip` choose the page.",
+									"properties": {
+										"total": {
+											"type": "integer",
+											"description": "Number of all matching entries."
+										},
+										"limit": {
+											"type": "integer"
+										},
+										"skip": {
+											"type": "integer"
+										},
+										"data": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/AttendanceList"
+											}
+										}
+									},
+									"required": [
+										"total",
+										"limit",
+										"skip",
+										"data"
+									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "The query has no valid `roomId`.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The caller is neither an owner of the room nor an admin (\"You are not an owner of this room\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/attendanceLists/{id}": {
+			"get": {
+				"tags": [
+					"Attendance lists"
+				],
+				"operationId": "attendanceLists.get",
+				"summary": "Get an attendance list with its people",
+				"x-feathers-method": "get",
+				"x-access": {
+					"superAdmin": "All rooms.",
+					"tenantAdmin": "The rooms of their tenant.",
+					"roomOwner": "The rooms they own.",
+					"user": "None."
+				},
+				"description": "**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | All rooms. |\n| Tenant admin or owner | The rooms of their tenant. |\n| Room owner | The rooms they own. |\n| Other user of the tenant | None. |",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The entry.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AttendanceList"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No such list, it is past `expiresAt`, or the caller may not read the lists of its room.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/attendance-reports": {
+			"post": {
+				"tags": [
+					"Attendance reports"
+				],
+				"operationId": "attendance-reports.create",
+				"summary": "Report who joined and left a meeting",
+				"x-feathers-method": "create",
+				"x-access": {
+					"superAdmin": "Allowed (the room servers' account counts as super admin).",
+					"tenantAdmin": "None.",
+					"roomOwner": "None.",
+					"user": "None."
+				},
+				"description": "The first report of a meeting opens its list, when the room has `attendanceEnabled` and the tenant has\n`attendanceDays`. The list then takes all reports of that meeting, also when one of the two is switched off\nmeanwhile: people were told about the list when they joined. The list is deleted `attendanceDays` after the\nstart of the meeting; a later change of that number is for new lists only.\n\nSending the same report again changes nothing. A stay keeps the account it was reported with, also when that\naccount is deleted. A meeting without reports for 15 minutes counts as over.\n\n**Access**\n\n| Caller | May |\n| --- | --- |\n| Super admin | Allowed (the room servers' account counts as super admin). |\n| Tenant admin or owner | None. |\n| Room owner | None. |\n| Other user of the tenant | None. |",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AttendanceReportData"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Whether the report was stored.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AttendanceReportResult"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "The body does not match the schema, an id is not a positive integer, or the `sessionId` belongs to another room.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid access token.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The caller is not a super admin (\"You do not have the correct permissions.\").",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/invite-server-status": {
 			"get": {
 				"tags": [
@@ -13741,6 +13995,23 @@
 						"description": "Set by a super admin: tenant admins cannot change `maxMeetingMinutesUnmanaged`.",
 						"type": "boolean"
 					},
+					"attendanceDays": {
+						"description": "Allows the tenant's rooms to keep attendance lists (see `attendanceLists`), and for how many days a list is kept. A room keeps them only when it has `attendanceEnabled`. A change is for new lists; `null` or not set: no new lists.",
+						"anyOf": [
+							{
+								"minimum": 1,
+								"maximum": 365,
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"attendanceDaysLock": {
+						"description": "Set by a super admin: tenant admins cannot change `attendanceDays`.",
+						"type": "boolean"
+					},
 					"tracker": {
 						"description": "WebTorrent tracker for file sharing in all the tenant's rooms. Not set: the room server's own setting.",
 						"type": "string"
@@ -13902,6 +14173,23 @@
 						"description": "Set by a super admin: tenant admins cannot change `maxMeetingMinutesUnmanaged`.",
 						"type": "boolean"
 					},
+					"attendanceDays": {
+						"description": "Allows the tenant's rooms to keep attendance lists (see `attendanceLists`), and for how many days a list is kept. A room keeps them only when it has `attendanceEnabled`. A change is for new lists; `null` or not set: no new lists.",
+						"anyOf": [
+							{
+								"minimum": 1,
+								"maximum": 365,
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"attendanceDaysLock": {
+						"description": "Set by a super admin: tenant admins cannot change `attendanceDays`.",
+						"type": "boolean"
+					},
 					"tracker": {
 						"description": "WebTorrent tracker for file sharing in all the tenant's rooms. Not set: the room server's own setting.",
 						"type": "string"
@@ -14037,6 +14325,10 @@
 						"description": "The room is only for scheduled meetings: invitation links carry a meeting token. Changing it re-sends the invitations of the room's meetings. Default false.",
 						"type": "boolean"
 					},
+					"attendanceEnabled": {
+						"description": "The room keeps a list of who was in each meeting, for its owners (see `attendanceLists`), as long as the tenant allows it with `attendanceDays`. People are told when they enter the meeting. Default false.",
+						"type": "boolean"
+					},
 					"endToEndEncryption": {
 						"description": "End-to-end encryption. Unset means the tenant default or the server configuration; a tenant default with a lock overrides this value.",
 						"type": "boolean"
@@ -14155,7 +14447,8 @@
 					"raiseHandEnabled",
 					"filesharingEnabled",
 					"localRecordingEnabled",
-					"meetingsOnly"
+					"meetingsOnly",
+					"attendanceEnabled"
 				]
 			},
 			"RoomData": {
@@ -14224,6 +14517,10 @@
 					},
 					"meetingsOnly": {
 						"description": "The room is only for scheduled meetings: invitation links carry a meeting token. Changing it re-sends the invitations of the room's meetings. Default false.",
+						"type": "boolean"
+					},
+					"attendanceEnabled": {
+						"description": "The room keeps a list of who was in each meeting, for its owners (see `attendanceLists`), as long as the tenant allows it with `attendanceDays`. People are told when they enter the meeting. Default false.",
 						"type": "boolean"
 					},
 					"endToEndEncryption": {
@@ -14405,6 +14702,10 @@
 						"description": "The room is only for scheduled meetings: invitation links carry a meeting token. Changing it re-sends the invitations of the room's meetings. Default false.",
 						"type": "boolean"
 					},
+					"attendanceEnabled": {
+						"description": "The room keeps a list of who was in each meeting, for its owners (see `attendanceLists`), as long as the tenant allows it with `attendanceDays`. People are told when they enter the meeting. Default false.",
+						"type": "boolean"
+					},
 					"endToEndEncryption": {
 						"description": "End-to-end encryption. Unset means the tenant default or the server configuration; a tenant default with a lock overrides this value.",
 						"type": "boolean"
@@ -14570,6 +14871,10 @@
 					},
 					"meetingsOnly": {
 						"description": "The room is only for scheduled meetings: invitation links carry a meeting token. Changing it re-sends the invitations of the room's meetings. Default false.",
+						"type": "boolean"
+					},
+					"attendanceEnabled": {
+						"description": "The room keeps a list of who was in each meeting, for its owners (see `attendanceLists`), as long as the tenant allows it with `attendanceDays`. People are told when they enter the meeting. Default false.",
 						"type": "boolean"
 					},
 					"endToEndEncryption": {
@@ -16053,6 +16358,252 @@
 				},
 				"required": [
 					"updated"
+				]
+			},
+			"AttendanceList": {
+				"additionalProperties": false,
+				"type": "object",
+				"properties": {
+					"id": {
+						"description": "Id of the list, assigned by the server.",
+						"type": "integer"
+					},
+					"roomId": {
+						"description": "The room.",
+						"type": "integer"
+					},
+					"title": {
+						"description": "Title of the scheduled meeting the list belongs to; `null` when none was planned in the room at that time.",
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"startedAt": {
+						"description": "When the first person joined, in milliseconds since 1970-01-01 UTC.",
+						"type": "integer"
+					},
+					"endedAt": {
+						"description": "When the last person left, in the same unit; `null` while the meeting is running.",
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"expiresAt": {
+						"description": "When the list is deleted, in milliseconds since 1970-01-01 UTC.",
+						"type": "integer"
+					},
+					"peopleCount": {
+						"description": "Number of people in the list.",
+						"type": "integer"
+					},
+					"people": {
+						"description": "The people, in the order they joined. Only when one list is requested by its id.",
+						"type": "array",
+						"items": {
+							"additionalProperties": false,
+							"type": "object",
+							"properties": {
+								"name": {
+									"description": "The name the person last used in the meeting. Everyone can type and change it.",
+									"type": "string"
+								},
+								"guest": {
+									"description": "`true` for someone who was not signed in: nobody has checked the name.",
+									"type": "boolean"
+								},
+								"accountName": {
+									"description": "The name of the account the person was signed in with; `null` for a guest.",
+									"anyOf": [
+										{
+											"type": "string"
+										},
+										{
+											"type": "null"
+										}
+									]
+								},
+								"email": {
+									"description": "The e-mail address of that account at the time of the meeting; `null` for a guest.",
+									"anyOf": [
+										{
+											"type": "string"
+										},
+										{
+											"type": "null"
+										}
+									]
+								},
+								"stays": {
+									"description": "When the person was in the meeting. An absence of up to a minute is not shown.",
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"joinedAt": {
+												"description": "When the person joined, in milliseconds since 1970-01-01 UTC.",
+												"type": "integer"
+											},
+											"leftAt": {
+												"description": "When the person left, in the same unit; `null` while they are in the meeting.",
+												"anyOf": [
+													{
+														"type": "integer"
+													},
+													{
+														"type": "null"
+													}
+												]
+											}
+										},
+										"required": [
+											"joinedAt",
+											"leftAt"
+										]
+									}
+								},
+								"seconds": {
+									"description": "How long the person was in the meeting altogether. Two devices at the same time count once.",
+									"type": "integer"
+								}
+							},
+							"required": [
+								"name",
+								"guest",
+								"accountName",
+								"email",
+								"stays",
+								"seconds"
+							]
+						}
+					}
+				},
+				"required": [
+					"id",
+					"roomId",
+					"title",
+					"startedAt",
+					"endedAt",
+					"expiresAt",
+					"peopleCount"
+				]
+			},
+			"AttendanceReportData": {
+				"additionalProperties": false,
+				"type": "object",
+				"properties": {
+					"roomId": {
+						"description": "The room the meeting is in.",
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "string"
+							}
+						]
+					},
+					"sessionId": {
+						"minLength": 1,
+						"maxLength": 64,
+						"description": "The room server's id of this meeting: from the first person who joins until the last one leaves. All reports with the same id go into one list.",
+						"type": "string"
+					},
+					"startedAt": {
+						"minimum": 946684800000,
+						"maximum": 4102444800000,
+						"description": "When the meeting started, in milliseconds since 1970-01-01 UTC.",
+						"type": "integer"
+					},
+					"endedAt": {
+						"minimum": 946684800000,
+						"maximum": 4102444800000,
+						"description": "When the last person left; only in the last report, in milliseconds since 1970-01-01 UTC.",
+						"type": "integer"
+					},
+					"meetingToken": {
+						"minLength": 1,
+						"maxLength": 64,
+						"description": "In a meetings-only room, the `meetingToken` of the meeting.",
+						"type": "string"
+					},
+					"people": {
+						"maxItems": 5000,
+						"description": "The stays that are new or changed since the last report.",
+						"type": "array",
+						"items": {
+							"additionalProperties": false,
+							"type": "object",
+							"properties": {
+								"stayId": {
+									"minLength": 1,
+									"maxLength": 64,
+									"description": "The room server's id of this stay, from joining to leaving. A later report with the same id replaces it.",
+									"type": "string"
+								},
+								"userId": {
+									"description": "The user, for someone who is signed in. The server adds the name and the e-mail address of the account.",
+									"anyOf": [
+										{
+											"type": "integer"
+										},
+										{
+											"type": "string"
+										}
+									]
+								},
+								"name": {
+									"description": "The name the person uses in the meeting.",
+									"type": "string"
+								},
+								"joinedAt": {
+									"minimum": 946684800000,
+									"maximum": 4102444800000,
+									"description": "When the person joined, in milliseconds since 1970-01-01 UTC.",
+									"type": "integer"
+								},
+								"leftAt": {
+									"minimum": 946684800000,
+									"maximum": 4102444800000,
+									"description": "When the person left; not set while they are in the meeting, in milliseconds since 1970-01-01 UTC.",
+									"type": "integer"
+								}
+							},
+							"required": [
+								"stayId",
+								"name",
+								"joinedAt"
+							]
+						}
+					}
+				},
+				"required": [
+					"roomId",
+					"sessionId",
+					"startedAt",
+					"people"
+				]
+			},
+			"AttendanceReportResult": {
+				"additionalProperties": false,
+				"type": "object",
+				"properties": {
+					"kept": {
+						"description": "`false` when nothing is stored: the tenant or the room keeps no attendance lists, or there is no such room. The room server need not report this meeting again.",
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"kept"
 				]
 			},
 			"InviteServerStatus": {

@@ -18,6 +18,7 @@ import { dynamicOAuthSetup } from './hooks/dynamicOAuth';
 import { authLogout } from './authLogout';
 import { authLogoutClose } from './authLogoutClose';
 import { startInviteWorkers, stopInviteWorkers } from './invites/registry';
+import { startAttendanceCleanup, stopAttendanceCleanup } from './services/attendanceLists/cleanup';
 // import { setDebug } from '@feathersjs/commons';
  
 // setDebug(() => console.log);
@@ -65,12 +66,14 @@ app.hooks({
 		dynamicOAuthSetup,
 		async (context: HookContext, next: NextFunction) => {
 			await startInviteWorkers(context.app);
+			startAttendanceCleanup(context.app);
 			await next();
 		}
 	],
 	teardown: [
 		async (_context: HookContext, next: NextFunction) => {
 			stopInviteWorkers();
+			stopAttendanceCleanup();
 			await next();
 		}
 	]

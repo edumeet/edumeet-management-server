@@ -72,6 +72,9 @@ export const tenantDefault = async (context: HookContext): Promise<void> => {
 		if (item['maxMeetingMinutesLock']) {
 			context.data['maxMeetingMinutesUnmanaged'] = item['maxMeetingMinutesUnmanaged'] ?? null;
 		}
+		if (item['attendanceDaysLock']) {
+			context.data['attendanceDays'] = item['attendanceDays'] ?? null;
+		}
 		
 	}
 

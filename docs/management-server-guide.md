@@ -106,4 +106,5 @@ curl 'http://edumeet.example.com:3030/rooms/' \
 - [API reference](api/README.md) (work in progress)
 - [Calendar invites](calendar-invites.md)
 - [Tenant rules](tenant-rules.md)
+- [Attendance lists](attendance-lists.md)
 - [Bots, recordings and providers](bot-providers.md)
