@@ -48,6 +48,7 @@ export const roomSchema = Type.Object(
 		filesharingEnabled: Type.Boolean({ description: 'File sharing is enabled. Default true.' }),
 		localRecordingEnabled: Type.Boolean({ description: 'Participants may record locally in their browser. Default true.' }),
 		meetingsOnly: Type.Boolean({ description: 'The room is only for scheduled meetings: invitation links carry a meeting token. Changing it re-sends the invitations of the room\'s meetings. Default false.' }),
+		attendanceEnabled: Type.Boolean({ description: 'The room keeps a list of who was in each meeting, for its owners (see `attendanceLists`), as long as the tenant allows it with `attendanceDays`. People are told when they enter the meeting. Default false.' }),
 		endToEndEncryption: Type.Optional(Type.Boolean({ description: 'End-to-end encryption. Unset means the tenant default or the server configuration; a tenant default with a lock overrides this value.' })),
 
 		// Video settings
@@ -190,6 +191,7 @@ export const roomDataResolver = resolve<Room, HookContext>({
 	filesharingEnabled: async (value = true) => value,
 	localRecordingEnabled: async (value = true) => value,
 	meetingsOnly: async (value = false) => value,
+	attendanceEnabled: async (value = false) => value,
 });
 
 // Schema for creating new entries as SUPERADMIN
@@ -231,7 +233,8 @@ export const roomDataSuperAdminResolver = resolve<Room, HookContext>({
 	reactionsEnabled: async (value = true) => value,
 	filesharingEnabled: async (value = true) => value,
 	localRecordingEnabled: async (value = true) => value,
-	meetingsOnly: async (value = false) => value
+	meetingsOnly: async (value = false) => value,
+	attendanceEnabled: async (value = false) => value
 });
 
 // Schema for updating existing entries

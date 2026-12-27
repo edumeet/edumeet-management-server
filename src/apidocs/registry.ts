@@ -24,6 +24,8 @@ import { meetingDocs } from '../services/meetings/meetings.docs';
 import { meetingAttendeeDocs } from '../services/meetingAttendees/meetingAttendees.docs';
 import { meetingOccurrenceRsvpDocs } from '../services/meetingOccurrenceRsvps/meetingOccurrenceRsvps.docs';
 import { meetingActivityDocs } from '../services/meetingActivity/meetingActivity.docs';
+import { attendanceListDocs } from '../services/attendanceLists/attendanceLists.docs';
+import { attendanceReportDocs } from '../services/attendanceReports/attendanceReports.docs';
 import { inviteServerStatusDocs } from '../services/inviteServerStatus/inviteServerStatus.docs';
 import { ruleDocs } from '../services/rules/rules.docs';
 import { botVerifyDocs } from '../services/botVerify/botVerify.docs';
@@ -56,6 +58,8 @@ export const documentedServices: ServiceDoc[] = [
 	meetingAttendeeDocs,
 	meetingOccurrenceRsvpDocs,
 	meetingActivityDocs,
+	attendanceListDocs,
+	attendanceReportDocs,
 	inviteServerStatusDocs,
 	tenantOAuthDocs,
 	ruleDocs,
