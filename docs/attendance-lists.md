@@ -23,14 +23,16 @@ changed or deleted.
 - Everyone is told when they enter the meeting, and an icon in the top bar shows it during the
   meeting. Someone who leaves at once is listed too.
 - Bots, such as a recorder, are not told and not listed. Time in the lobby does not count.
-- Someone who joins by phone or through a room system is listed as a guest.
+- Someone who joins by phone or through a room system is listed as a guest, unless they sign in
+  during the call.
 - Unmanaged rooms keep no lists.
 
 ## Who can read it
 
 The owners of the room, the admins of the tenant and super admins, in the settings of the room.
-They can download a list as a CSV file. Room owners see the account names and email addresses in it
-also when the tenant hides user details from users who are not admins (`hideUserDetails`).
+They can download a list as an Excel or CSV file, with one row for each time someone was there. Room
+owners see the account names and email addresses in it also when the tenant hides user details from
+users who are not admins (`hideUserDetails`).
 
 Nobody can change or delete a list; it is deleted when its days are over, or together with its
 room. A changed number of days applies to new lists.
