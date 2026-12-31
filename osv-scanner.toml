@@ -50,3 +50,13 @@ id = "GHSA-c859-jr93-m5j4"
 # only in minimatch 11.0.8. Same users as GHSA-g3hv above.
 ignoreUntil = 2027-03-02
 reason = "minimatch fix needs major 11, not yet accepted by mocha/nodemon/glob; only reached via dev tooling, not in the production dependency tree."
+
+[[IgnoredVulns]]
+id = "GHSA-ph72-6qx5-m2gq"
+# glob includeChildMatches:false builds its ignore pattern from an unescaped
+# directory name. Fixed only in glob 15.0.5. glob 13.0.7 comes only from
+# mocha 12, which asks for ^13, never sets includeChildMatches and only
+# searches our own test files.
+# Drop this entry once mocha moves to glob >= 15.0.5.
+ignoreUntil = 2027-03-31
+reason = "glob fix needs major 15, not yet accepted by mocha 12; mocha never sets includeChildMatches and only searches our own test files; not in the production dependency tree."
